@@ -2,18 +2,26 @@
 
 namespace Bayfront\BonesService\Orm\Traits;
 
-use Bayfront\ArrayHelpers\Arr;
 use Bayfront\BonesService\Orm\Exceptions\DoesNotExistException;
 use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
 use Bayfront\BonesService\Orm\Models\ResourceModel;
 use Bayfront\BonesService\Orm\OrmResource;
 use Bayfront\SimplePdo\Exceptions\QueryException;
+use Bayfront\SimplePdo\Identifier;
+use Bayfront\SimplePdo\Query;
 
 /**
  * Soft-deletable resources.
+ *
+ * This trait overrides the read scope and delete methods of the ResourceModel.
  */
 trait SoftDeletes
 {
+
+    /**
+     * Number of resources to query at a time when purging trashed resources.
+     */
+    private const int PURGE_CHUNK_SIZE = 500;
 
     /**
      * Datetime field used to save the deleted at date.
@@ -26,14 +34,76 @@ trait SoftDeletes
     protected bool $only_trashed = false;
 
     /**
+     * Get the field used to save the soft-deleted date.
+     *
+     * @return string|null
+     */
+    public function getSoftDeleteField(): ?string
+    {
+        return $this->getDeletedAtField();
+    }
+
+    /**
+     * Exclude soft-deleted resources from a query, unless the
+     * withTrashed or onlyTrashed methods are used.
+     *
+     * @param Query $query
+     * @return void
+     * @throws QueryException
+     */
+    protected function applyReadScope(Query $query): void
+    {
+
+        if ($this->only_trashed === true) {
+            $query->where($this->getDeletedAtField(), Query::OPERATOR_NOT_NULL, true);
+        } else if ($this->with_trashed === false) {
+            $query->where($this->getDeletedAtField(), Query::OPERATOR_NULL, true);
+        }
+
+    }
+
+    /**
      * Reset trashed filters to default values.
      *
      * @return void
      */
-    protected function resetTrashedFilters(): void
+    protected function resetReadScope(): void
     {
         $this->with_trashed = false;
         $this->only_trashed = false;
+    }
+
+    /**
+     * Soft-delete resource, and execute the trashed actions and events.
+     *
+     * Must bypass the field validations used in the update() method.
+     *
+     * @param OrmResource $resource
+     * @return bool
+     * @throws UnexpectedException
+     */
+    protected function performDelete(OrmResource $resource): bool
+    {
+
+        try {
+
+            $trashed = $this->ormService->db->update($this->table_name, [
+                $this->getDeletedAtField() => date('Y-m-d H:i:s')
+            ], [
+                $this->primary_key => $this->primaryKeyToBinary($resource->getPrimaryKey())
+            ]);
+
+        } catch (QueryException) {
+            throw new UnexpectedException('Unable to delete resource: Error building query');
+        }
+
+        if ($trashed) {
+            $this->onTrashed($resource);
+            $this->ormService->events->doEvent('orm.resource.trashed', $resource);
+        }
+
+        return $trashed;
+
     }
 
     /**
@@ -91,35 +161,39 @@ trait SoftDeletes
             throw new UnexpectedException('Unable to restore resource: Model must be instance of ResourceModel');
         }
 
-        $this->doBegin(__FUNCTION__);
+        return $this->runAction(__FUNCTION__, function () use ($primary_key_id): OrmResource {
 
-        /*
-         * Include soft-deleted resources in the next query.
-         * This gets reset with the read() method.
-         */
+            /*
+             * Include soft-deleted resources in the next query.
+             * This gets reset once the action ends.
+             */
 
-        $this->with_trashed = true;
+            $this->with_trashed = true;
 
-        $previous = $this->find($primary_key_id);
+            $previous = $this->find($primary_key_id);
 
-        $this->onRestoring($previous);
+            $this->onRestoring($previous);
 
-        $deleted_at_field = $this->getDeletedAtField();
+            /*
+             * Must bypass the field validations used in the update() method
+             * in order to modify the deleted at field.
+             */
 
-        // Convert primary key to binary for binary fields
+            try {
 
-        $pk_for_update = $this->primaryKeyToBinary($primary_key_id);
+                $restored = $this->ormService->db->update($this->table_name, [
+                    $this->getDeletedAtField() => null
+                ], [
+                    $this->primary_key => $this->primaryKeyToBinary($primary_key_id)
+                ]);
 
-        /*
-         * Must bypass the field validations used in the update() method
-         * in order to modify the $deleted_at_field.
-         */
+            } catch (QueryException) {
+                throw new UnexpectedException('Unable to restore resource: Error building query');
+            }
 
-        $this->ormService->db->query('UPDATE ' . $this->table_name . ' SET ' . $deleted_at_field . ' = NULL WHERE ' . $this->primary_key . ' = :primaryKey', [
-            'primaryKey' => $pk_for_update
-        ]);
-
-        if ($this->ormService->db->rowCount() > 0) {
+            if (!$restored) {
+                throw new UnexpectedException('Unable to restore resource: Resource not updated');
+            }
 
             try {
                 $resource = $this->find($primary_key_id);
@@ -129,11 +203,10 @@ trait SoftDeletes
 
             $this->onRestored($resource, $previous);
             $this->ormService->events->doEvent('orm.resource.restored', $resource, $previous);
-            $this->doComplete(__FUNCTION__);
-            return $resource;
-        }
 
-        throw new UnexpectedException('Unable to restore resource: Resource not updated');
+            return $resource;
+
+        });
 
     }
 
@@ -153,48 +226,35 @@ trait SoftDeletes
             throw new UnexpectedException('Unable to hard-delete resource: Model must be instance of ResourceModel');
         }
 
-        $this->doBegin(__FUNCTION__);
+        return $this->runAction(__FUNCTION__, function () use ($primary_key_id): bool {
 
-        /*
-         * Include soft-deleted resources in the next query.
-         * This gets reset with the read() method.
-         */
+            /*
+             * Include soft-deleted resources in the next query.
+             * This gets reset once the action ends.
+             */
 
-        $this->with_trashed = true;
+            $this->with_trashed = true;
 
-        try {
-            $resource = $this->find($primary_key_id);
-        } catch (DoesNotExistException) {
-            $this->doComplete(__FUNCTION__);
-            return false;
-        }
+            try {
+                $resource = $this->find($primary_key_id);
+            } catch (DoesNotExistException) {
+                return false;
+            }
 
-        $this->onDeleting($resource);
+            $this->onDeleting($resource);
 
-        // Convert primary key to binary for binary fields
+            // Use the ResourceModel method to permanently delete
 
-        $pk_for_delete = $this->primaryKeyToBinary($primary_key_id);
+            return parent::performDelete($resource);
 
-        $deleted = $this->ormService->db->delete($this->table_name, [
-            $this->primary_key => $pk_for_delete
-        ]);
-
-        if ($deleted) { // Ensure deleted from db
-            $this->onDeleted($resource);
-            $this->ormService->events->doEvent('orm.resource.deleted', $resource);
-            $this->doComplete(__FUNCTION__);
-            return true;
-        }
-
-        $this->doComplete(__FUNCTION__);
-        return false;
+        });
 
     }
 
     /**
      * Hard-delete all soft-deleted resources deleted before a given timestamp.
      *
-     * Deleting events are executed for each deleted resource.
+     * Resources are queried in chunks, and deleting actions and events are executed for each deleted resource.
      *
      * @param int $timestamp
      * @return void
@@ -207,35 +267,39 @@ trait SoftDeletes
             throw new UnexpectedException('Unable to purge trashed resources: Model must be instance of ResourceModel');
         }
 
-        $this->doBegin(__FUNCTION__);
+        $this->runAction(__FUNCTION__, function () use ($timestamp): void {
 
-        $datetime = date('Y-m-d H:i:s', $timestamp);
+            $datetime = date('Y-m-d H:i:s', $timestamp);
+            $last_id = null;
 
-        $query = $this->newQuery();
+            do {
 
-        try {
+                try {
 
-            $query->table($this->table_name)->select([
-                $this->primary_key
-            ])->where($this->getDeletedAtField(), $query::OPERATOR_LESS_THAN, $datetime);
+                    $query = $this->newQuery()->table($this->table_name)
+                        ->select($this->primary_key)
+                        ->where($this->getDeletedAtField(), Query::OPERATOR_LESS_THAN, $datetime)
+                        ->orderBy([$this->primary_key])
+                        ->limit(self::PURGE_CHUNK_SIZE);
 
-        } catch (QueryException) {
-            throw new UnexpectedException('Unable to purge trashed resources: Invalid query operator');
-        }
+                    if ($last_id !== null) {
+                        $query->where($this->primary_key, Query::OPERATOR_GREATER_THAN, $last_id);
+                    }
 
-        $start_time = microtime(true);
-        $results = $query->get();
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+                    $results = $this->ormService->timeQuery(fn() => $query->get());
 
-        if (!empty($results)) {
-            $results = Arr::pluck($results, $this->primary_key);
-        }
+                } catch (QueryException) {
+                    throw new UnexpectedException('Unable to purge trashed resources: Error building query');
+                }
 
-        foreach ($results as $result) {
-            $this->hardDelete($result);
-        }
+                foreach ($results as $result) {
+                    $last_id = $result[$this->primary_key];
+                    $this->hardDelete($this->binaryToUuidFields($result)[$this->primary_key]);
+                }
 
-        $this->doComplete(__FUNCTION__);
+            } while (count($results) == self::PURGE_CHUNK_SIZE);
+
+        });
 
     }
 
@@ -255,15 +319,19 @@ trait SoftDeletes
             throw new UnexpectedException('Unable to quietly purge trashed resources: Model must be instance of ResourceModel');
         }
 
-        $this->doBegin(__FUNCTION__);
+        $this->runAction(__FUNCTION__, function () use ($timestamp): void {
 
-        $deleted_at = $this->getDeletedAtField();
+            try {
 
-        $this->ormService->db->query("DELETE FROM $this->table_name WHERE $deleted_at < :date", [
-            'date' => date('Y-m-d H:i:s', $timestamp)
-        ]);
+                $this->ormService->db->query('DELETE FROM ' . Identifier::quote($this->table_name) . ' WHERE ' . Identifier::quote($this->getDeletedAtField()) . ' < :date', [
+                    'date' => date('Y-m-d H:i:s', $timestamp)
+                ]);
 
-        $this->doComplete(__FUNCTION__);
+            } catch (QueryException) {
+                throw new UnexpectedException('Unable to quietly purge trashed resources: Error building query');
+            }
+
+        });
 
     }
 

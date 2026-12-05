@@ -109,7 +109,7 @@ class _model_name_ extends ResourceModel
      * Fields which are searched. These fields must be readable.
      * For best performance, all searchable fields should be indexed.
      *
-     * When empty, all readable fields will be used.
+     * When empty, the resource cannot be searched.
      *
      * @var array
      */
@@ -138,6 +138,14 @@ class _model_name_ extends ResourceModel
      * @var int
      */
     protected int $max_limit = -1;
+
+    /**
+     * Maximum number of aggregate functions allowed to query.
+     * If set, this value overrides the ORM service config value.
+     *
+     * @var int
+     */
+    protected int $max_aggregates = 10;
 
     /*
      * |--------------------------------------------------------------------------
@@ -168,8 +176,23 @@ class _model_name_ extends ResourceModel
     }
 
     /**
+     * Get conditions which scope the resources of this model, such as to a tenant, as column => value.
+     *
+     * The scope is applied to every query which reads this model's resources,
+     * including when this model is joined as a related model.
+     *
+     * @return array
+     */
+    public function getScope(): array
+    {
+        return [];
+    }
+
+    /**
      * Filter query before reading resource(s).
      *
+     * NOTE: This method is not applied when this model is joined as a related model.
+     * Use getScope for conditions which must always apply.
      * @param Query $query
      * @return Query
      */
@@ -272,9 +295,11 @@ class _model_name_ extends ResourceModel
     }
 
     /**
-     * Called after any actionable ResourceModel function is executed.
+     * Called after any actionable ResourceModel function is successfully executed.
      * Functions executed inside another are ignored.
      * The name of the function is passed as a parameter.
+     *
+     * This method is not called if the function throws an exception.
      *
      * @param string $function (Function which completed)
      * @return void

@@ -23,9 +23,11 @@ Configuration includes:
 - [max_related_depth](#max_related_depth)
 - [default_limit](#default_limit)
 - [max_limit](#max_limit)
+- [max_aggregates](#max_aggregates)
 
 Methods include:
 
+- [getScope](#getscope)
 - [onCreating](#oncreating)
 - [onCreated](#oncreated)
 - [onReading](#onreading)
@@ -38,10 +40,22 @@ Methods include:
 - [onDeleted](#ondeleted)
 - [onBegin](#onbegin)
 - [onComplete](#oncomplete)
+- [createRelatedModel](#createrelatedmodel)
 - [getPrimaryKey](#getprimarykey)
+- [getCursorField](#getcursorfield)
+- [getRelatedFields](#getrelatedfields)
 - [getRequiredFields](#getrequiredfields)
 - [getAllowedFieldsWrite](#getallowedfieldswrite)
+- [getBinaryFields](#getbinaryfields)
 - [getAllowedFieldsRead](#getallowedfieldsread)
+- [getSearchFields](#getsearchfields)
+- [getMaxRelatedDepth](#getmaxrelateddepth)
+- [getDefaultLimit](#getdefaultlimit)
+- [getMaxLimit](#getmaxlimit)
+- [getMaxAggregates](#getmaxaggregates)
+- [getRelatedModel](#getrelatedmodel)
+- [getSoftDeleteField](#getsoftdeletefield)
+- [getJoinConditions](#getjoinconditions)
 - [getCount](#getcount)
 - [exists](#exists)
 - [create](#create)
@@ -72,6 +86,13 @@ Unique, sequential field to use for cursor-based pagination. This field must be 
 Related field definitions as `column => ResourceModel::class`.
 
 This associates the column in the model's table with the primary key of the related `ResourceModel`.
+
+When related fields are returned or used to filter or sort with the [list](#list) method,
+related resources outside the related model's [scope](#getscope), or which are soft-deleted, are never included.
+Instead, the fields of the related resource will be `null`.
+
+**NOTE:** The [onReading](#onreading) method of a related model is not applied to related fields.
+Use [getScope](#getscope) to restrict which related resources can be returned.
 
 - Visibility: `protected`
 - Type: `array`
@@ -134,6 +155,10 @@ protected array $binary_fields = [
 Unique fields whose values are checked on create/update.
 The database is queried once for each key.
 
+This check provides a helpful exception message, but unique indexes in the database
+are what guarantee uniqueness. An `AlreadyExistsException` is also thrown if the database
+rejects a duplicate value.
+
 Uniqueness of a single field as a string, or across multiple fields as an array.
 
 **NOTE:** `null` values are always allowed.
@@ -165,7 +190,8 @@ Fields which can be read from the resource.
 Fields which are searched. These fields must be [readable](#allowed_fields_read).
 For best performance, all searchable fields should be indexed.
 
-When empty, all readable fields will be used.
+When empty, the resource cannot be searched, and an `InvalidRequestException` is thrown
+when a search string is used with the [list](#list) method.
 
 - Visibility: `protected`
 - Type: `array`
@@ -193,6 +219,46 @@ If set, this value overrides the ORM service [config value](../setup.md#configur
 
 - Visibility: `protected`
 - Type: `int`
+
+## max_aggregates
+
+Maximum number of aggregate functions allowed to query with the [OrmCollection getAggregate](../ormcollection.md#getaggregate) method.
+If set, this value overrides the ORM service [config value](../setup.md#configuration).
+
+- Visibility: `protected`
+- Type: `int`
+
+## getScope
+
+**Description:**
+
+Get conditions which scope the resources of this model, such as to a tenant, as `column => value`.
+
+A `null` value checks for `NULL`, an array value checks for any of its values, and any other value checks for equality.
+Values are always bound as parameters.
+
+The scope is applied to every query which reads this model's resources, including when this model is
+joined as a related model by the [list](#list) method. Unlike [onReading](#onreading), the scope
+therefore protects related resources.
+
+**Example:**
+
+```php
+public function getScope(): array
+{
+    return [
+        'tenant_id' => $this->tenant_id
+    ];
+}
+```
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (array)
 
 ## onCreating
 
@@ -227,6 +293,9 @@ Actions to perform after a resource is created.
 **Description:**
 
 Filter query before reading resource(s).
+
+**NOTE:** This method is not applied when this model is joined as a related model by the [list](#list) method.
+Use [getScope](#getscope) for conditions which must always apply, such as restricting resources to a tenant.
 
 **Parameters:**
 
@@ -357,9 +426,11 @@ The name of the function is passed as a parameter.
 
 **Description:**
 
-Called after any actionable ResourceModel method is executed.
+Called after any actionable ResourceModel method is successfully executed.
 Functions executed inside another are ignored.
 The name of the function is passed as a parameter.
+
+This method is not called if the function throws an exception.
 
 **Parameters:**
 
@@ -368,6 +439,25 @@ The name of the function is passed as a parameter.
 **Returns:**
 
 - (void)
+
+## createRelatedModel
+
+**Description:**
+
+Create related model instance.
+
+By default, related models are created using the Bones service container.
+This method can be overridden to create related models differently.
+
+- Visibility: `protected`
+
+**Parameters:**
+
+- `$namespaced_class` (string)
+
+**Returns:**
+
+- [ResourceModel](resourcemodel.md)
 
 ## getPrimaryKey
 
@@ -382,6 +472,34 @@ Get primary key field name.
 **Returns:**
 
 - (string)
+
+## getCursorField
+
+**Description:**
+
+Get cursor field name.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (string)
+
+## getRelatedFields
+
+**Description:**
+
+Get related field definitions as `column => ResourceModel::class`.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (array)
 
 ## getRequiredFields
 
@@ -411,6 +529,20 @@ Get rules for any fields which can be written to the resource.
 
 - (array)
 
+## getBinaryFields
+
+**Description:**
+
+Get fields which are stored as binary UUID.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (array)
+
 ## getAllowedFieldsRead
 
 **Description:**
@@ -424,6 +556,124 @@ Get fields which can be read from the resource.
 **Returns:**
 
 - (array)
+
+## getSearchFields
+
+**Description:**
+
+Get fields which are searched.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (array)
+
+## getMaxRelatedDepth
+
+**Description:**
+
+Get maximum related field depth allowed to query.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (int)
+
+## getDefaultLimit
+
+**Description:**
+
+Get default query limit.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (int)
+
+## getMaxLimit
+
+**Description:**
+
+Get maximum limit allowed to query, or `-1` for unlimited.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (int)
+
+## getMaxAggregates
+
+**Description:**
+
+Get maximum number of aggregate functions allowed to query.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (int)
+
+## getRelatedModel
+
+**Description:**
+
+Get related model instance for a related field.
+
+Related model instances are cached.
+
+**Parameters:**
+
+- `$column` (string): Related field
+
+**Returns:**
+
+- [ResourceModel](resourcemodel.md)
+
+**Throws:**
+
+- `Bayfront\BonesService\Orm\Exceptions\UnexpectedException`
+
+## getSoftDeleteField
+
+**Description:**
+
+Get the field used to save the soft-deleted date, or `null` if the model does not use the [SoftDeletes](../traits/softdeletes.md) trait.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (string|null)
+
+## getJoinConditions
+
+**Description:**
+
+Get conditions used when this model is joined as a related model, including its [scope](#getscope) and excluding soft-deleted resources.
+
+**Parameters:**
+
+- `$alias` (string): Alias of the joined table
+
+**Returns:**
+
+- (array): Conditions as `column => value`
 
 ## getCount
 
@@ -599,8 +849,12 @@ Update existing resource.
 Upsert resource.
 
 This will create a new resource, or update a resource if one with matching unique field values already exist.
-A `DoesNotExistException` will be thrown if the resource is soft-deleted and the methods 
-[withTrashed](../traits/softdeletes.md#withtrashed) or [onlyTrashed](../traits/softdeletes.md#onlytrashed) are not used.
+A `DoesNotExistException` will be thrown, and nothing is written, if the existing resource cannot be read.
+For example, when it is outside the model's [scope](#getscope) or [onReading](#onreading) conditions,
+or is soft-deleted and the methods [withTrashed](../traits/softdeletes.md#withtrashed) or [onlyTrashed](../traits/softdeletes.md#onlytrashed) are not used.
+
+**NOTE:** The primary key and [unique fields](#unique_fields) are used to find the existing resource,
+so all unique keys of the table must be defined as unique fields.
 
 **Parameters:**
 

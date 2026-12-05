@@ -6,10 +6,16 @@ to soft-delete resources from the database.
 When resources are soft-deleted, they still remain in the database 
 and will be marked with the time the resources was deleted.
 Soft-deleted resources will not be returned without using the `withTrashed` or `onlyTrashed` methods.
-This includes soft-deleted related resources returned with the [list](../models/resourcemodel.md#list) method.
+
+Soft-deleted related resources are never returned with the [list](../models/resourcemodel.md#list) method,
+regardless of the `withTrashed` or `onlyTrashed` methods.
+The parent resource is still returned, but the fields of the soft-deleted related resource will be `null`.
 
 **NOTE:** A soft-deleted foreign key will still be returned as part of a non-deleted resource.
 It will only be omitted if traversing to the level of the related resource.
+
+The `withTrashed` and `onlyTrashed` filters are reset once the next actionable method ends,
+even if it throws an exception.
 
 Configuration includes:
 

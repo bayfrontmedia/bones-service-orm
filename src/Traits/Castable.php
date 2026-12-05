@@ -45,9 +45,14 @@ trait Castable
         $json = new IsJson($value);
 
         if ($json->isValid()) {
+
             $value = json_decode($value, true);
-            ksort($value);
-            return $value;
+
+            if (is_array($value)) {
+                ksort($value);
+                return $value;
+            }
+
         }
 
         return (array)$value;

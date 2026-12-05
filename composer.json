@@ -27,12 +27,12 @@
     "preferred-install": "dist"
   },
   "require": {
-    "php": ">=8.0",
-    "bayfrontmedia/bones": "^5.3",
+    "php": "^8.4",
+    "bayfrontmedia/bones": "dev-v6-dev as 6.0",
     "bayfrontmedia/encryptor": "^2.0",
     "bayfrontmedia/php-array-helpers": "^2.2",
     "bayfrontmedia/php-sanitize": "^2.1",
-    "bayfrontmedia/simple-pdo": "^5.4.2",
+    "bayfrontmedia/simple-pdo": "dev-v6-dev as 6.0",
     "bayfrontmedia/php-string-helpers": "^2.3",
     "bayfrontmedia/php-validator": "^4.0"
   },
@@ -40,5 +40,33 @@
     "psr-4": {
       "Bayfront\\BonesService\\Orm\\": "src/"
     }
-  }
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^12.0",
+    "ext-pdo_sqlite": "*"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Bayfront\\BonesService\\Orm\\Tests\\": "tests/"
+    }
+  },
+  "scripts": {
+    "test": "phpunit"
+  },
+  "repositories": [
+    {
+      "type": "path",
+      "url": "/Users/john/Documents/dev/github/bayfrontmedia/bones",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "/Users/john/Documents/dev/github/bayfrontmedia/simple-pdo",
+      "options": {
+        "symlink": true
+      }
+    }
+  ]
 }

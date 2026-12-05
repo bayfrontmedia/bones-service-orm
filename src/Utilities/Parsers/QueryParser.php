@@ -64,7 +64,7 @@ class QueryParser implements QueryParserInterface
 
         if ($limit !== null) {
 
-            if ((int)$limit < -1) {
+            if (!is_numeric($limit) || (int)$limit < -1) {
                 throw new InvalidRequestException('Unable to parse request: Invalid limit format');
             }
 
@@ -98,12 +98,12 @@ class QueryParser implements QueryParserInterface
         } else if (Arr::has($this->query, self::PAGINATION_BEFORE)) {
 
             $this->pagination_method = self::PAGINATION_BEFORE;
-            $this->before_cursor = Arr::get($this->query, self::PAGINATION_BEFORE);
+            $this->before_cursor = $this->getCursor(self::PAGINATION_BEFORE);
 
         } else if (Arr::has($this->query, self::PAGINATION_AFTER)) {
 
             $this->pagination_method = self::PAGINATION_AFTER;
-            $this->after_cursor = Arr::get($this->query, self::PAGINATION_AFTER);
+            $this->after_cursor = $this->getCursor(self::PAGINATION_AFTER);
 
         }
 
@@ -114,6 +114,26 @@ class QueryParser implements QueryParserInterface
         if (!is_string(Arr::get($this->query, 'pagination', ''))) {
             throw new InvalidRequestException('Unable to parse request: Invalid pagination format');
         }
+
+    }
+
+    /**
+     * Get cursor value.
+     *
+     * @param string $pagination_method
+     * @return string
+     * @throws InvalidRequestException
+     */
+    private function getCursor(string $pagination_method): string
+    {
+
+        $cursor = Arr::get($this->query, $pagination_method);
+
+        if (!is_string($cursor)) {
+            throw new InvalidRequestException('Unable to parse request: Invalid ' . $pagination_method . ' cursor format');
+        }
+
+        return $cursor;
 
     }
 

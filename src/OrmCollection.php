@@ -4,8 +4,10 @@ namespace Bayfront\BonesService\Orm;
 
 use Bayfront\BonesService\Orm\Exceptions\DoesNotExistException;
 use Bayfront\BonesService\Orm\Exceptions\InvalidRequestException;
+use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
 use Bayfront\BonesService\Orm\Interfaces\QueryParserInterface;
 use Bayfront\BonesService\Orm\Models\ResourceModel;
+use Bayfront\SimplePdo\Exceptions\QueryException;
 use Bayfront\SimplePdo\Query;
 
 /**
@@ -18,17 +20,28 @@ class OrmCollection
     private Query $query;
     private QueryParserInterface $parser;
     private array $collection;
-    private string $cursor_field;
     private ?int $limit;
+    private ?string $first_cursor;
+    private ?string $last_cursor;
 
-    public function __construct(ResourceModel $resourceModel, Query $query, QueryParserInterface $parser, array $collection, string $cursor_field, int|null $limit)
+    /**
+     * @param ResourceModel $resourceModel
+     * @param Query $query
+     * @param QueryParserInterface $parser
+     * @param array $collection
+     * @param int|null $limit (null = no limit)
+     * @param string|null $first_cursor (Cursor of the first resource in the collection)
+     * @param string|null $last_cursor (Cursor of the last resource in the collection)
+     */
+    public function __construct(ResourceModel $resourceModel, Query $query, QueryParserInterface $parser, array $collection, int|null $limit, ?string $first_cursor = null, ?string $last_cursor = null)
     {
         $this->resourceModel = $resourceModel;
         $this->query = $query;
         $this->parser = $parser;
         $this->collection = $collection;
-        $this->cursor_field = $cursor_field;
         $this->limit = $limit;
+        $this->first_cursor = $first_cursor;
+        $this->last_cursor = $last_cursor;
     }
 
     /**
@@ -37,13 +50,30 @@ class OrmCollection
      * This method queries the database.
      *
      * @return int
+     * @throws UnexpectedException
      */
     private function getAggregateCount(): int
     {
-        $start = microtime(true);
-        $count = $this->query->aggregate($this->query::AGGREGATE_COUNT);
-        $this->resourceModel->ormService->db->setQueryTime($this->resourceModel->ormService->db->getCurrentConnectionName(), microtime(true) - $start);
-        return $count;
+
+        if (!empty($this->parser->getGroup())) {
+
+            /*
+             * Aggregate functions are calculated per group when GROUP BY is used,
+             * so count the number of groups using a subquery.
+             */
+
+            $sql = preg_replace('/ LIMIT -?\d+( OFFSET \d+)?$/', '', $this->query->getLastQuery());
+
+            return (int)$this->resourceModel->ormService->db->single('SELECT COUNT(*) FROM (' . $sql . ') AS orm_groups', $this->query->getLastParameters());
+
+        }
+
+        try {
+            return (int)$this->resourceModel->ormService->timeQuery(fn() => $this->query->aggregate(Query::AGGREGATE_COUNT));
+        } catch (QueryException) {
+            throw new UnexpectedException('Unable to get pagination: Error counting results');
+        }
+
     }
 
     /**
@@ -130,7 +160,9 @@ class OrmCollection
 
         foreach ($this->collection as $resource) {
 
-            if (isset($resource[$this->resourceModel->getPrimaryKey()]) && $resource[$this->resourceModel->getPrimaryKey()] === $primary_key_id) {
+            $value = $resource[$this->resourceModel->getPrimaryKey()] ?? null;
+
+            if (is_scalar($value) && is_scalar($primary_key_id) && (string)$value === (string)$primary_key_id) {
                 return $resource;
             }
 
@@ -147,6 +179,7 @@ class OrmCollection
      *
      * @return array
      * @throws InvalidRequestException
+     * @throws UnexpectedException
      */
     public function getPagination(): array
     {
@@ -228,22 +261,10 @@ class OrmCollection
                         'current' => $results_current,
                     ],
                     'cursor' => [
-                        'first' => null,
-                        'last' => null
+                        'first' => $this->first_cursor,
+                        'last' => $this->last_cursor
                     ]
                 ];
-
-                if ($results_current > 0) {
-
-                    if (isset($this->collection[0][$this->cursor_field])) {
-                        $return['cursor']['first'] = base64_encode($this->collection[0][$this->cursor_field]);
-                    }
-
-                    if (isset($this->collection[array_key_last($this->collection)][$this->cursor_field])) {
-                        $return['cursor']['last'] = base64_encode($this->collection[array_key_last($this->collection)][$this->cursor_field]);
-                    }
-
-                }
 
             }
 
@@ -256,15 +277,20 @@ class OrmCollection
     /**
      * Get aggregate results from query.
      *
-     * This method queries the database once for each aggregate function.
+     * This method queries the database once for each aggregate function,
+     * up to the model's maximum number of aggregates.
+     *
+     * NOTE: When GROUP BY is used, the result is calculated for the first group only.
      *
      * @return array
      * @throws InvalidRequestException
+     * @throws UnexpectedException
      */
     public function getAggregate(): array
     {
 
         $return = [];
+        $total = 0;
 
         foreach ($this->parser->getAggregate() as $clause) {
 
@@ -273,6 +299,12 @@ class OrmCollection
             }
 
             foreach ($clause as $fx => $col) {
+
+                $total++;
+
+                if ($total > $this->resourceModel->getMaxAggregates()) {
+                    throw new InvalidRequestException('Unable to get aggregate: Request exceeds maximum number of aggregates (' . $this->resourceModel->getMaxAggregates() . ')');
+                }
 
                 $fx = strtoupper($fx);
 
@@ -293,10 +325,13 @@ class OrmCollection
                     throw new InvalidRequestException('Unable to list resource: Invalid aggregate column');
                 }
 
-                $start_time = microtime(true);
                 $column = $col === '*' ? '*' : $this->resourceModel->getTableName() . '.' . $col; // Support joins
-                $return[$col][$fx] = $this->query->aggregate($fx, $column);
-                $this->resourceModel->ormService->db->setQueryTime($this->resourceModel->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+
+                try {
+                    $return[$col][$fx] = $this->resourceModel->ormService->timeQuery(fn() => $this->query->aggregate($fx, $column));
+                } catch (QueryException) {
+                    throw new UnexpectedException('Unable to get aggregate: Error building query');
+                }
 
             }
 

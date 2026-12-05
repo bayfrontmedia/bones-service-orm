@@ -2,16 +2,22 @@
 
 namespace Bayfront\BonesService\Orm\Traits;
 
-use Bayfront\ArrayHelpers\Arr;
 use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
 use Bayfront\BonesService\Orm\Models\ResourceModel;
 use Bayfront\SimplePdo\Exceptions\QueryException;
+use Bayfront\SimplePdo\Identifier;
+use Bayfront\SimplePdo\Query;
 
 /**
  * Prune resources.
  */
 trait Prunable
 {
+
+    /**
+     * Number of resources to query at a time when pruning.
+     */
+    private const int PRUNE_CHUNK_SIZE = 500;
 
     /**
      * Datetime field used to prune resources.
@@ -23,8 +29,10 @@ trait Prunable
     /**
      * Delete resources older than timestamp.
      *
+     * Resources are queried in chunks, and deleting actions and events are executed for each deleted resource.
+     *
      * NOTE: Since this method utilizes the model's delete() method, models with SoftDeletes trait
-     * will be soft-deleted.
+     * will be soft-deleted. Resources which are already soft-deleted are ignored.
      *
      * @param int $timestamp
      * @return void
@@ -38,30 +46,36 @@ trait Prunable
         }
 
         $datetime = date('Y-m-d H:i:s', $timestamp);
+        $last_id = null;
 
-        $query = $this->newQuery();
+        do {
 
-        try {
+            try {
 
-            $query->table($this->table_name)->select([
-                $this->primary_key
-            ])->where($this->getPruneField(), $query::OPERATOR_LESS_THAN, $datetime);
+                $query = $this->newQuery()->table($this->table_name)
+                    ->select($this->primary_key)
+                    ->where($this->getPruneField(), Query::OPERATOR_LESS_THAN, $datetime)
+                    ->orderBy([$this->primary_key])
+                    ->limit(self::PRUNE_CHUNK_SIZE);
 
-        } catch (QueryException) {
-            throw new UnexpectedException('Unable to prune resource: Invalid query operator');
-        }
+                if ($last_id !== null) {
+                    $query->where($this->primary_key, Query::OPERATOR_GREATER_THAN, $last_id);
+                }
 
-        $start_time = microtime(true);
-        $results = $query->get();
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+                $this->applyReadScope($query);
 
-        if (!empty($results)) {
-            $results = Arr::pluck($results, $this->primary_key);
-        }
+                $results = $this->ormService->timeQuery(fn() => $query->get());
 
-        foreach ($results as $result) {
-            $this->delete($result);
-        }
+            } catch (QueryException) {
+                throw new UnexpectedException('Unable to prune resource: Error building query');
+            }
+
+            foreach ($results as $result) {
+                $last_id = $result[$this->primary_key];
+                $this->delete($this->binaryToUuidFields($result)[$this->primary_key]);
+            }
+
+        } while (count($results) == self::PRUNE_CHUNK_SIZE);
 
     }
 
@@ -81,11 +95,15 @@ trait Prunable
             throw new UnexpectedException('Unable to prune resource: Model must be instance of ResourceModel');
         }
 
-        $prune_field = $this->getPruneField();
+        try {
 
-        $this->ormService->db->query("DELETE FROM $this->table_name WHERE $prune_field < :date", [
-            'date' => date('Y-m-d H:i:s', $timestamp)
-        ]);
+            $this->ormService->db->query('DELETE FROM ' . Identifier::quote($this->table_name) . ' WHERE ' . Identifier::quote($this->getPruneField()) . ' < :date', [
+                'date' => date('Y-m-d H:i:s', $timestamp)
+            ]);
+
+        } catch (QueryException) {
+            throw new UnexpectedException('Unable to prune resource: Error building query');
+        }
 
     }
 

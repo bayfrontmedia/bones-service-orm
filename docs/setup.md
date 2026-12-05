@@ -16,6 +16,7 @@ return [
         'default_limit' => 100, // Default resource query limit
         'max_limit' => -1, // Default resource maximum limit allowed to query, or -1 for unlimited
         'max_related_depth' => 3, // Default resource maximum related field depth allowed to query
+        'max_aggregates' => 10, // Default resource maximum number of aggregate functions allowed to query
     ]
 ];
 ```

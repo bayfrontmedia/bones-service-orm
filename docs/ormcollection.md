@@ -141,11 +141,16 @@ When pagination type is `cursor`, the following array will be returned:
         'current' => 10, // Number of results returned with current collection (int)
     ],
     'cursor' => [
-        'first' => 'ENCODED_STRING', // Cursor of first returned resource
-        'last' => 'ENCODED_STRING', // Cursor of last returned resource
+        'first' => 'ENCODED_STRING', // Cursor of first returned resource, or NULL if none
+        'last' => 'ENCODED_STRING', // Cursor of last returned resource, or NULL if none
     ]
 ]
 ```
+
+Cursors are the base64-encoded value of the model's [cursor field](models/resourcemodel.md#cursor_field),
+exactly as stored in the database.
+
+When the query uses `GROUP BY`, the `page` pagination `total` is the total number of groups.
 
 **Parameters:**
 
@@ -158,6 +163,7 @@ When pagination type is `cursor`, the following array will be returned:
 **Throws:**
 
 - `Bayfront\BonesService\Orm\Exceptions\InvalidRequestException`
+- `Bayfront\BonesService\Orm\Exceptions\UnexpectedException`
 
 ## getAggregate
 
@@ -165,7 +171,10 @@ When pagination type is `cursor`, the following array will be returned:
 
 Get aggregate results from query.
 
-This method queries the database once for each aggregate function.
+This method queries the database once for each aggregate function,
+up to the model's [max_aggregates](models/resourcemodel.md#max_aggregates).
+
+**NOTE:** When the query uses `GROUP BY`, aggregate functions are calculated for the first group only.
 
 The returned array will be keyed by column and function. For example:
 
@@ -192,6 +201,7 @@ The returned array will be keyed by column and function. For example:
 **Throws:**
 
 - `Bayfront\BonesService\Orm\Exceptions\InvalidRequestException`
+- `Bayfront\BonesService\Orm\Exceptions\UnexpectedException`
 
 ## getTotalQueries
 

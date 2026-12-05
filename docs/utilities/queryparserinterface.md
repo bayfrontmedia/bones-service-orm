@@ -59,6 +59,9 @@ The necessary `JOIN` aliases are automatically created when filtering by related
 
 See [where](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#where) and [startGroup](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#startgroup).
 
+All filters are placed inside parentheses, so they cannot bypass other conditions of the query,
+such as excluding soft-deleted resources or conditions added by the [onReading](../models/resourcemodel.md#onreading) method.
+
 In addition to hard-coded values, the ORM service supports the following dynamic variables via the [orm.query.filter](../filters.md):
 
 - `$TIME(<adjustment>)`: The current timestamp plus/minus a given interval.
@@ -217,6 +220,9 @@ OR whose `description` is `NULL`.
 
 Get case-insensitive search string.
 
+Only the model's [search_fields](../models/resourcemodel.md#search_fields) are searched.
+If the model has no search fields, an `InvalidRequestException` is thrown when a search string is used.
+
 **Parameters:**
 
 - (none)
@@ -327,6 +333,10 @@ Get page.
 
 Get before cursor.
 
+When no sort is specified, results are sorted by the model's [cursor field](../models/resourcemodel.md#cursor_field),
+and the results nearest the cursor are returned.
+Cursor-based pagination is only reliable when results are sorted by the cursor field.
+
 **Parameters:**
 
 - (none)
@@ -339,7 +349,10 @@ Get before cursor.
 
 **Description:**
 
-getAfterCursor
+Get after cursor.
+
+When no sort is specified, results are sorted by the model's [cursor field](../models/resourcemodel.md#cursor_field).
+Cursor-based pagination is only reliable when results are sorted by the cursor field.
 
 **Parameters:**
 

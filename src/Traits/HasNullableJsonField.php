@@ -100,7 +100,7 @@ trait HasNullableJsonField
 
         }
 
-        if (empty($array)) {
+        if (empty($meta)) {
             return null;
         }
 
