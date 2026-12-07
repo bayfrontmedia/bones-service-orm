@@ -81,7 +81,7 @@ trait Castable
      */
     protected function boolean(mixed $value): bool
     {
-        return Sanitize::cast($value, Sanitize::CAST_BOOL);
+        return Sanitize::bool($value);
     }
 
     /**
@@ -92,7 +92,7 @@ trait Castable
      */
     protected function integer(mixed $value): int
     {
-        return Sanitize::cast($value, Sanitize::CAST_INT);
+        return Sanitize::int($value);
     }
 
     /**
