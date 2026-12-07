@@ -6,7 +6,7 @@ use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
 use Bayfront\BonesService\Orm\Models\ResourceModel;
 use Bayfront\SimplePdo\Exceptions\QueryException;
 use Bayfront\SimplePdo\Identifier;
-use Bayfront\SimplePdo\Query;
+use Bayfront\SimplePdo\Operator;
 
 /**
  * Prune resources.
@@ -52,19 +52,19 @@ trait Prunable
 
             try {
 
-                $query = $this->newQuery()->table($this->table_name)
+                $query = $this->newQuery()
                     ->select($this->primary_key)
-                    ->where($this->getPruneField(), Query::OPERATOR_LESS_THAN, $datetime)
+                    ->where($this->getPruneField(), Operator::LESS_THAN, $datetime)
                     ->orderBy([$this->primary_key])
                     ->limit(self::PRUNE_CHUNK_SIZE);
 
                 if ($last_id !== null) {
-                    $query->where($this->primary_key, Query::OPERATOR_GREATER_THAN, $last_id);
+                    $query->where($this->primary_key, Operator::GREATER_THAN, $last_id);
                 }
 
                 $this->applyReadScope($query);
 
-                $results = $this->ormService->timeQuery(fn() => $query->get());
+                $results = $query->get();
 
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to prune resource: Error building query');

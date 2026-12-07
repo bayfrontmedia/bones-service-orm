@@ -370,6 +370,8 @@ Get aggregate functions.
 
 The array keys must be an array containing one or more aggregate arrays.
 Aggregate arrays must be an array as `FUNCTION => COLUMN`.
+The function is the string value of an `Aggregate` enum (such as `COUNT`), as an enum cannot be an array key.
+Aggregate functions cannot be used with [group](#getgroup).
 
 See [aggregate functions](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#aggregate).
 
@@ -385,13 +387,13 @@ See [aggregate functions](https://github.com/bayfrontmedia/simple-pdo/blob/maste
 
 ```php
 [
-    Query::AGGREGATE_COUNT => '*',
+    Aggregate::COUNT->value => '*',
 ],
 [
-    Query::AGGREGATE_COUNT => 'charged_amount',
+    Aggregate::COUNT->value => 'charged_amount',
 ],
 [
-    Query::AGGREGATE_SUM => 'charged_amount',
+    Aggregate::SUM->value => 'charged_amount',
 ];
 ```
 

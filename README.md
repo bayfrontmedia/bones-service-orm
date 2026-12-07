@@ -22,8 +22,9 @@ This project is open source and available under the [MIT License](LICENSE).
 ## Requirements
 
 * PHP >= 8.4
-* Bones >= 5.3
-* PHP extensions: Ctype, JSON, OpenSSL, PDO
+* Bones >= 6.0
+* MySQL >= 8.0.19 (required by [Simple PDO](https://github.com/bayfrontmedia/simple-pdo))
+* PHP extensions: Ctype, JSON, OpenSSL, PDO, PDO MySQL
 
 ## Installation
 

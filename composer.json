@@ -32,9 +32,10 @@
     "bayfrontmedia/encryptor": "^2.0",
     "bayfrontmedia/php-array-helpers": "^2.2",
     "bayfrontmedia/php-sanitize": "^2.1",
-    "bayfrontmedia/simple-pdo": "dev-v6-dev as 6.0",
+    "bayfrontmedia/simple-pdo": "^6.0",
     "bayfrontmedia/php-string-helpers": "^2.3",
-    "bayfrontmedia/php-validator": "^4.1"
+    "bayfrontmedia/php-validator": "^4.1",
+    "ext-pdo": "*"
   },
   "autoload": {
     "psr-4": {
@@ -57,13 +58,6 @@
     {
       "type": "path",
       "url": "/Users/john/Documents/dev/github/bayfrontmedia/bones",
-      "options": {
-        "symlink": true
-      }
-    },
-    {
-      "type": "path",
-      "url": "/Users/john/Documents/dev/github/bayfrontmedia/simple-pdo",
       "options": {
         "symlink": true
       }

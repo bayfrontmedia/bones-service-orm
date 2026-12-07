@@ -4,10 +4,10 @@ namespace Bayfront\BonesService\Orm\Traits;
 
 use Bayfront\BonesService\Orm\Exceptions\DoesNotExistException;
 use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
-use Bayfront\BonesService\Orm\Models\ResourceModel;
 use Bayfront\BonesService\Orm\OrmResource;
 use Bayfront\SimplePdo\Exceptions\QueryException;
 use Bayfront\SimplePdo\Identifier;
+use Bayfront\SimplePdo\Operator;
 use Bayfront\SimplePdo\Query;
 
 /**
@@ -55,9 +55,9 @@ trait SoftDeletes
     {
 
         if ($this->only_trashed === true) {
-            $query->where($this->getDeletedAtField(), Query::OPERATOR_NOT_NULL, true);
+            $query->where($this->getDeletedAtField(), Operator::NOT_NULL, true);
         } else if ($this->with_trashed === false) {
-            $query->where($this->getDeletedAtField(), Query::OPERATOR_NULL, true);
+            $query->where($this->getDeletedAtField(), Operator::NULL, true);
         }
 
     }
@@ -112,15 +112,9 @@ trait SoftDeletes
      * NOTE: This method has no effect on methods within another trait.
      *
      * @return static
-     * @throws UnexpectedException
      */
     public function withTrashed(): static
     {
-
-        if (!$this instanceof ResourceModel) {
-            throw new UnexpectedException('Unable to query resource: Model must be instance of ResourceModel');
-        }
-
         $this->with_trashed = true;
         return $this;
     }
@@ -131,15 +125,9 @@ trait SoftDeletes
      * NOTE: This method has no effect on methods within another trait.
      *
      * @return static
-     * @throws UnexpectedException
      */
     public function onlyTrashed(): static
     {
-
-        if (!$this instanceof ResourceModel) {
-            throw new UnexpectedException('Unable to query resource: Model must be instance of ResourceModel');
-        }
-
         $this->only_trashed = true;
         return $this;
     }
@@ -156,10 +144,6 @@ trait SoftDeletes
      */
     public function restore(mixed $primary_key_id): OrmResource
     {
-
-        if (!$this instanceof ResourceModel) {
-            throw new UnexpectedException('Unable to restore resource: Model must be instance of ResourceModel');
-        }
 
         return $this->runAction(__FUNCTION__, function () use ($primary_key_id): OrmResource {
 
@@ -222,10 +206,6 @@ trait SoftDeletes
     public function hardDelete(mixed $primary_key_id): bool
     {
 
-        if (!$this instanceof ResourceModel) {
-            throw new UnexpectedException('Unable to hard-delete resource: Model must be instance of ResourceModel');
-        }
-
         return $this->runAction(__FUNCTION__, function () use ($primary_key_id): bool {
 
             /*
@@ -263,10 +243,6 @@ trait SoftDeletes
     public function purgeTrashed(int $timestamp): void
     {
 
-        if (!$this instanceof ResourceModel) {
-            throw new UnexpectedException('Unable to purge trashed resources: Model must be instance of ResourceModel');
-        }
-
         $this->runAction(__FUNCTION__, function () use ($timestamp): void {
 
             $datetime = date('Y-m-d H:i:s', $timestamp);
@@ -276,17 +252,17 @@ trait SoftDeletes
 
                 try {
 
-                    $query = $this->newQuery()->table($this->table_name)
+                    $query = $this->newQuery()
                         ->select($this->primary_key)
-                        ->where($this->getDeletedAtField(), Query::OPERATOR_LESS_THAN, $datetime)
+                        ->where($this->getDeletedAtField(), Operator::LESS_THAN, $datetime)
                         ->orderBy([$this->primary_key])
                         ->limit(self::PURGE_CHUNK_SIZE);
 
                     if ($last_id !== null) {
-                        $query->where($this->primary_key, Query::OPERATOR_GREATER_THAN, $last_id);
+                        $query->where($this->primary_key, Operator::GREATER_THAN, $last_id);
                     }
 
-                    $results = $this->ormService->timeQuery(fn() => $query->get());
+                    $results = $query->get();
 
                 } catch (QueryException) {
                     throw new UnexpectedException('Unable to purge trashed resources: Error building query');
@@ -314,10 +290,6 @@ trait SoftDeletes
      */
     public function purgeTrashedQuietly(int $timestamp): void
     {
-
-        if (!$this instanceof ResourceModel) {
-            throw new UnexpectedException('Unable to quietly purge trashed resources: Model must be instance of ResourceModel');
-        }
 
         $this->runAction(__FUNCTION__, function () use ($timestamp): void {
 

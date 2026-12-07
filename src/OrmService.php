@@ -61,28 +61,6 @@ class OrmService extends Service
     }
 
     /**
-     * Execute a callable which queries the database, and record the query time.
-     *
-     * NOTE: Queries executed by the Db class record their own query time.
-     * This method is used for queries executed by the Query class.
-     *
-     * @param callable $callback
-     * @return mixed (Value returned by the callable)
-     */
-    public function timeQuery(callable $callback): mixed
-    {
-
-        $start_time = microtime(true);
-
-        try {
-            return $callback();
-        } finally {
-            $this->db->setQueryTime($this->db->getCurrentConnectionName(), microtime(true) - $start_time);
-        }
-
-    }
-
-    /**
      * Get ORM service configuration value in dot notation.
      *
      * @param string $key (Key to return in dot notation)

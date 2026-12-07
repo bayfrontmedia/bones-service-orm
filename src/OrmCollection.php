@@ -7,6 +7,7 @@ use Bayfront\BonesService\Orm\Exceptions\InvalidRequestException;
 use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
 use Bayfront\BonesService\Orm\Interfaces\QueryParserInterface;
 use Bayfront\BonesService\Orm\Models\ResourceModel;
+use Bayfront\SimplePdo\Aggregate;
 use Bayfront\SimplePdo\Exceptions\QueryException;
 use Bayfront\SimplePdo\Query;
 
@@ -62,14 +63,20 @@ class OrmCollection
              * so count the number of groups using a subquery.
              */
 
-            $sql = preg_replace('/ LIMIT -?\d+( OFFSET \d+)?$/', '', $this->query->getLastQuery());
+            try {
 
-            return (int)$this->resourceModel->ormService->db->single('SELECT COUNT(*) FROM (' . $sql . ') AS orm_groups', $this->query->getLastParameters());
+                $sql = preg_replace('/ LIMIT -?\d+( OFFSET \d+)?$/', '', $this->query->toSql());
+
+                return (int)$this->resourceModel->ormService->db->single('SELECT COUNT(*) FROM (' . $sql . ') AS orm_groups', $this->query->getParameters());
+
+            } catch (QueryException $e) {
+                throw new UnexpectedException('Unable to get pagination: Error counting results', 0, $e);
+            }
 
         }
 
         try {
-            return (int)$this->resourceModel->ormService->timeQuery(fn() => $this->query->aggregate(Query::AGGREGATE_COUNT));
+            return (int)$this->query->aggregate(Aggregate::COUNT);
         } catch (QueryException) {
             throw new UnexpectedException('Unable to get pagination: Error counting results');
         }
@@ -87,7 +94,7 @@ class OrmCollection
     {
 
         if ($col === '*') {
-            return $fx === $this->query::AGGREGATE_COUNT;
+            return $fx === Aggregate::COUNT->value;
         }
 
         if (!in_array($col, $this->resourceModel->getAllowedFieldsRead(), true)) {
@@ -96,6 +103,25 @@ class OrmCollection
 
         return true;
 
+    }
+
+    /**
+     * Convert an aggregate result to a number.
+     *
+     * Numeric strings (such as SUM and AVG of DECIMAL and INT columns) are converted without rounding,
+     * and null (no matching rows) is returned as 0.
+     * Other values, such as MIN and MAX of text or date columns, are returned as provided by the database.
+     *
+     * @param mixed $value
+     * @return mixed
+     */
+    private function toNumber(mixed $value): mixed
+    {
+        return match (true) {
+            $value === null => 0,
+            is_string($value) && is_numeric($value) => $value + 0,
+            default => $value
+        };
     }
 
     /**
@@ -280,7 +306,11 @@ class OrmCollection
      * This method queries the database once for each aggregate function,
      * up to the model's maximum number of aggregates.
      *
-     * NOTE: When GROUP BY is used, the result is calculated for the first group only.
+     * Numeric results are returned as numbers (without rounding), and results with no matching rows as 0.
+     * Other results, such as MIN and MAX of text or date columns, are returned as provided by the database.
+     *
+     * Aggregate functions cannot be used with group, as they would be calculated per group.
+     * An InvalidRequestException is thrown if both are requested.
      *
      * @return array
      * @throws InvalidRequestException
@@ -291,6 +321,10 @@ class OrmCollection
 
         $return = [];
         $total = 0;
+
+        if (!empty($this->parser->getAggregate()) && !empty($this->parser->getGroup())) {
+            throw new InvalidRequestException('Unable to get aggregate: Aggregate functions cannot be used with group');
+        }
 
         foreach ($this->parser->getAggregate() as $clause) {
 
@@ -306,18 +340,10 @@ class OrmCollection
                     throw new InvalidRequestException('Unable to get aggregate: Request exceeds maximum number of aggregates (' . $this->resourceModel->getMaxAggregates() . ')');
                 }
 
-                $fx = strtoupper($fx);
+                $fx = strtoupper((string)$fx);
+                $aggregate = Aggregate::tryFrom($fx);
 
-                if (!in_array($fx, [
-                    $this->query::AGGREGATE_AVG,
-                    $this->query::AGGREGATE_AVG_DISTINCT,
-                    $this->query::AGGREGATE_COUNT,
-                    $this->query::AGGREGATE_COUNT_DISTINCT,
-                    $this->query::AGGREGATE_MAX,
-                    $this->query::AGGREGATE_MIN,
-                    $this->query::AGGREGATE_SUM,
-                    $this->query::AGGREGATE_SUM_DISTINCT
-                ])) {
+                if ($aggregate === null) {
                     throw new InvalidRequestException('Unable to list resource: Invalid aggregate function (' . $fx . ')');
                 }
 
@@ -328,7 +354,7 @@ class OrmCollection
                 $column = $col === '*' ? '*' : $this->resourceModel->getTableName() . '.' . $col; // Support joins
 
                 try {
-                    $return[$col][$fx] = $this->resourceModel->ormService->timeQuery(fn() => $this->query->aggregate($fx, $column));
+                    $return[$col][$fx] = $this->toNumber($this->query->aggregate($aggregate, $column));
                 } catch (QueryException) {
                     throw new UnexpectedException('Unable to get aggregate: Error building query');
                 }

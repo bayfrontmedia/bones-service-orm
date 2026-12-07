@@ -174,7 +174,11 @@ Get aggregate results from query.
 This method queries the database once for each aggregate function,
 up to the model's [max_aggregates](models/resourcemodel.md#max_aggregates).
 
-**NOTE:** When the query uses `GROUP BY`, aggregate functions are calculated for the first group only.
+Numeric results are returned as numbers (without rounding), and results with no matching rows as `0`.
+Other results, such as `MIN` and `MAX` of text or date columns, are returned as provided by the database.
+
+Aggregate functions cannot be used with `group`, as they would be calculated per group.
+An `InvalidRequestException` is thrown if both are requested.
 
 The returned array will be keyed by column and function. For example:
 

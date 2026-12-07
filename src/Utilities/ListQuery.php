@@ -7,8 +7,10 @@ use Bayfront\BonesService\Orm\Exceptions\InvalidRequestException;
 use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
 use Bayfront\BonesService\Orm\Interfaces\QueryParserInterface;
 use Bayfront\BonesService\Orm\Models\ResourceModel;
+use Bayfront\SimplePdo\Condition;
 use Bayfront\SimplePdo\Exceptions\QueryException;
 use Bayfront\SimplePdo\Identifier;
+use Bayfront\SimplePdo\Operator;
 use Bayfront\SimplePdo\Query;
 use Bayfront\StringHelpers\Str;
 
@@ -451,40 +453,34 @@ class ListQuery
         }
 
         try {
-            $this->query->startGroup(Query::CONDITION_AND);
+
+            $this->query->startGroup(Condition::AND);
+
+            $this->filterFields($filters, Condition::AND);
+
+            $this->query->endGroup();
+
         } catch (QueryException) {
             throw new UnexpectedException('Unable to list resource: Error applying filter');
         }
 
-        $this->filterFields($filters, Query::CONDITION_AND);
-
-        $this->query->endGroup();
-
     }
 
     /**
-     * Is filter key a condition (_and/_or)?
+     * Get condition (AND/OR) from filter key (_and/_or), or null if the key is not a condition.
      *
      * @param string $key
-     * @return bool
+     * @return Condition|null
      */
-    private function isCondition(string $key): bool
+    private function getCondition(string $key): ?Condition
     {
-        return in_array($this->getCondition($key), [
-            Query::CONDITION_AND,
-            Query::CONDITION_OR
-        ]);
-    }
 
-    /**
-     * Get condition (AND/OR) from filter key (_and/_or).
-     *
-     * @param string $key
-     * @return string
-     */
-    private function getCondition(string $key): string
-    {
-        return strtoupper(ltrim($key, '_'));
+        if (!str_starts_with($key, '_')) { // Field names are not conditions
+            return null;
+        }
+
+        return Condition::tryFrom(strtoupper(substr($key, 1)));
+
     }
 
     /**
@@ -499,13 +495,13 @@ class ListQuery
      * (See the QueryParserInterface getFilter documentation for examples.)
      *
      * @param array $filters
-     * @param string $condition (Condition used to join rules: AND/OR)
+     * @param Condition $condition (Condition used to join rules: AND/OR)
      * @param bool $group_opened (Has a group just been opened?)
      * @return void
      * @throws InvalidRequestException
      * @throws UnexpectedException
      */
-    private function filterFields(array $filters, string $condition, bool $group_opened = false): void
+    private function filterFields(array $filters, Condition $condition, bool $group_opened = false): void
     {
 
         foreach ($filters as $filter) {
@@ -517,8 +513,9 @@ class ListQuery
             foreach ($filter as $field => $rules) {
 
                 $field = (string)$field;
+                $group_condition = $this->getCondition($field);
 
-                if (!$this->isCondition($field)) { // Rule
+                if ($group_condition === null) { // Rule
 
                     $group_opened = false;
 
@@ -539,7 +536,7 @@ class ListQuery
                         }
 
                         foreach ($definitions as $column => $definition) {
-                            $this->addFilterRules((string)$column, $definition, $this->getCondition($field));
+                            $this->addFilterRules((string)$column, $definition, $group_condition);
                         }
 
                     }
@@ -551,16 +548,18 @@ class ListQuery
                     }
 
                     try {
-                        $this->query->startGroup($this->getCondition($field));
+
+                        $this->query->startGroup($group_condition);
+
+                        $this->filterFields($rules, $group_condition, true);
+
+                        $this->query->endGroup();
+
+                        $group_opened = false;
+
                     } catch (QueryException) {
                         throw new InvalidRequestException('Unable to list resource: Invalid filter group condition');
                     }
-
-                    $this->filterFields($rules, $this->getCondition($field), true);
-
-                    $this->query->endGroup();
-
-                    $group_opened = false;
 
                 }
 
@@ -575,12 +574,12 @@ class ListQuery
      *
      * @param string $field
      * @param mixed $rules (Array as OPERATOR => VALUE)
-     * @param string $condition (AND/OR)
+     * @param Condition $condition (AND/OR)
      * @return void
      * @throws InvalidRequestException
      * @throws UnexpectedException
      */
-    private function addFilterRules(string $field, mixed $rules, string $condition): void
+    private function addFilterRules(string $field, mixed $rules, Condition $condition): void
     {
 
         if (!is_array($rules)) {
@@ -601,7 +600,7 @@ class ListQuery
 
             try {
 
-                if ($condition == Query::CONDITION_OR) {
+                if ($condition === Condition::OR) {
                     $this->query->orWhere($column_ref, $operator, $value);
                 } else {
                     $this->query->where($column_ref, $operator, $value);
@@ -625,11 +624,13 @@ class ListQuery
     private function uuidToBinaryValue(string $operator, mixed $value): mixed
     {
 
-        if ($operator == Query::OPERATOR_NULL || $operator == Query::OPERATOR_NOT_NULL) {
+        $resolved = Operator::tryFrom($operator);
+
+        if ($resolved === Operator::NULL || $resolved === Operator::NOT_NULL) {
             return $value;
         }
 
-        if (($operator == Query::OPERATOR_IN || $operator == Query::OPERATOR_NOT_IN) && is_string($value)) {
+        if (($resolved === Operator::IN || $resolved === Operator::NOT_IN) && is_string($value)) {
             $value = explode(',', $value); // Binary values may contain commas, so pass as an array
         }
 
@@ -678,7 +679,7 @@ class ListQuery
 
         try {
 
-            $this->query->startGroup(Query::CONDITION_AND);
+            $this->query->startGroup(Condition::AND);
 
             foreach ($search_fields as $field) {
 
@@ -687,7 +688,7 @@ class ListQuery
                  * which use a binary collation, such as JSON fields.
                  */
 
-                $this->query->orWhere(Query::raw('LOWER(' . Identifier::quote($this->model->getTableName() . '.' . $field) . ')'), Query::OPERATOR_HAS_INSENSITIVE, mb_strtolower($search));
+                $this->query->orWhere(Query::raw('LOWER(' . Identifier::quote($this->model->getTableName() . '.' . $field) . ')'), Operator::HAS_INSENSITIVE, mb_strtolower($search));
 
             }
 
@@ -844,7 +845,13 @@ class ListQuery
         }
 
         if ($this->limit !== null) {
-            $this->query->limit($this->limit);
+
+            try {
+                $this->query->limit($this->limit);
+            } catch (QueryException $e) {
+                throw new InvalidRequestException('Unable to list resource: Limit (' . $this->limit . ') cannot be less than zero', 0, $e);
+            }
+
         }
 
     }
@@ -866,7 +873,15 @@ class ListQuery
         if ($method == $this->parser::PAGINATION_PAGE) {
 
             if (is_int($this->limit)) { // Limit must be defined for offset
-                $this->query->offset($this->limit * ($this->parser->getPage() - 1));
+
+                $offset = $this->limit * ($this->parser->getPage() - 1);
+
+                try {
+                    $this->query->offset($offset);
+                } catch (QueryException $e) {
+                    throw new InvalidRequestException('Unable to list resource: Offset (' . $offset . ') cannot be less than zero', 0, $e);
+                }
+
             }
 
             return;
@@ -875,10 +890,10 @@ class ListQuery
 
         if ($method == $this->parser::PAGINATION_BEFORE) {
             $cursor = $this->parser->getBeforeCursor();
-            $operator = Query::OPERATOR_LESS_THAN;
+            $operator = Operator::LESS_THAN;
         } else if ($method == $this->parser::PAGINATION_AFTER) {
             $cursor = $this->parser->getAfterCursor();
-            $operator = Query::OPERATOR_GREATER_THAN;
+            $operator = Operator::GREATER_THAN;
         } else {
             return;
         }

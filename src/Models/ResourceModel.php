@@ -14,7 +14,9 @@ use Bayfront\BonesService\Orm\OrmCollection;
 use Bayfront\BonesService\Orm\OrmResource;
 use Bayfront\BonesService\Orm\OrmService;
 use Bayfront\BonesService\Orm\Utilities\ListQuery;
+use Bayfront\SimplePdo\Aggregate;
 use Bayfront\SimplePdo\Exceptions\QueryException;
+use Bayfront\SimplePdo\Operator;
 use Bayfront\SimplePdo\Query;
 use Bayfront\StringHelpers\Str;
 use Bayfront\Validator\Validator;
@@ -286,17 +288,17 @@ abstract class ResourceModel extends OrmModel
 
             try {
 
-                $query = $this->newQuery()->table($this->table_name);
+                $query = $this->newQuery();
 
                 foreach ($this->uuidToBinaryFields($values) as $field => $value) {
-                    $query->where($field, Query::OPERATOR_EQUALS, $value);
+                    $query->where($field, Operator::EQUALS, $value);
                 }
 
                 if ($existing !== null) { // Where not this resource
-                    $query->where($this->primary_key, Query::OPERATOR_DOES_NOT_EQUAL, $this->primaryKeyToBinary($existing->getPrimaryKey()));
+                    $query->where($this->primary_key, Operator::DOES_NOT_EQUAL, $this->primaryKeyToBinary($existing->getPrimaryKey()));
                 }
 
-                $count = $this->ormService->timeQuery(fn() => $query->aggregate(Query::AGGREGATE_COUNT));
+                $count = $query->aggregate(Aggregate::COUNT);
 
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to ' . $action . ' resource: Error checking unique fields');
@@ -349,13 +351,13 @@ abstract class ResourceModel extends OrmModel
 
             try {
 
-                $query = $this->newQuery()->table($this->table_name)->select($this->primary_key);
+                $query = $this->newQuery()->select($this->primary_key);
 
                 foreach ($this->uuidToBinaryFields($values) as $field => $value) {
-                    $query->where($field, Query::OPERATOR_EQUALS, $value);
+                    $query->where($field, Operator::EQUALS, $value);
                 }
 
-                $existing = $this->ormService->timeQuery(fn() => $query->row());
+                $existing = $query->row();
 
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to upsert resource: Error checking existing resource');
@@ -372,12 +374,15 @@ abstract class ResourceModel extends OrmModel
     /**
      * Is exception caused by a duplicate unique key?
      *
-     * @param PDOException $e
+     * Simple PDO wraps the original PDOException, which contains the MySQL error code.
+     *
+     * @param QueryException $e
      * @return bool
      */
-    private function isDuplicateKeyException(PDOException $e): bool
+    private function isDuplicateKeyException(QueryException $e): bool
     {
-        return ($e->errorInfo[1] ?? null) === 1062; // MySQL ER_DUP_ENTRY
+        $previous = $e->getPrevious();
+        return $previous instanceof PDOException && ($previous->errorInfo[1] ?? null) === 1062; // MySQL ER_DUP_ENTRY
     }
 
     /*
@@ -566,9 +571,9 @@ abstract class ResourceModel extends OrmModel
         foreach ($this->getScopeConditions() as $column => $value) {
 
             if (is_array($value)) {
-                $query->where($column, Query::OPERATOR_IN, $value);
+                $query->where($column, Operator::IN, $value);
             } else {
-                $query->where($column, Query::OPERATOR_EQUALS, $value); // A null value checks for NULL
+                $query->where($column, Operator::EQUALS, $value); // A null value checks for NULL
             }
 
         }
@@ -1116,11 +1121,11 @@ abstract class ResourceModel extends OrmModel
 
             try {
 
-                $query = $this->newQuery()->table($this->table_name);
+                $query = $this->newQuery();
                 $this->applyScope($query);
                 $query = $this->onReading($query);
 
-                $count = $this->ormService->timeQuery(fn() => $query->aggregate(Query::AGGREGATE_COUNT));
+                $count = $query->aggregate(Aggregate::COUNT);
 
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to get count: Error building query');
@@ -1148,13 +1153,13 @@ abstract class ResourceModel extends OrmModel
 
             try {
 
-                $query = $this->newQuery()->table($this->table_name)
-                    ->where($this->primary_key, Query::OPERATOR_EQUALS, $this->primaryKeyToBinary($primary_key_id));
+                $query = $this->newQuery()
+                    ->where($this->primary_key, Operator::EQUALS, $this->primaryKeyToBinary($primary_key_id));
 
                 $this->applyScope($query);
                 $query = $this->onReading($query);
 
-                $count = $this->ormService->timeQuery(fn() => $query->aggregate(Query::AGGREGATE_COUNT));
+                $count = $query->aggregate(Aggregate::COUNT);
 
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to query exists: Error building query');
@@ -1213,22 +1218,16 @@ abstract class ResourceModel extends OrmModel
 
         try {
 
-            $created = $this->ormService->db->insert($this->table_name, $this->uuidToBinaryFields($fields), $is_upsert);
+            $this->ormService->db->insert($this->table_name, $this->uuidToBinaryFields($fields), $is_upsert);
 
-        } catch (PDOException $e) {
+        } catch (QueryException $e) {
 
             if ($this->isDuplicateKeyException($e)) {
                 throw new AlreadyExistsException('Unable to create resource: Unique field already exists');
             }
 
-            throw $e;
+            throw new UnexpectedException('Unable to create resource: Error executing query', 0, $e);
 
-        } catch (QueryException) {
-            throw new UnexpectedException('Unable to create resource: Error building query');
-        }
-
-        if (!$created) {
-            throw new UnexpectedException('Unable to create resource');
         }
 
         // Use original (non-binary) primary key for find()
@@ -1259,7 +1258,7 @@ abstract class ResourceModel extends OrmModel
         return $this->runAction(__FUNCTION__, function () use ($parser, $list_all): OrmCollection {
 
             try {
-                $query = $this->newQuery()->table($this->table_name);
+                $query = $this->newQuery();
                 $this->applyScope($query);
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to list resource: Error building query');
@@ -1269,7 +1268,11 @@ abstract class ResourceModel extends OrmModel
 
             $query = $this->onReading($list_query->build($list_all));
 
-            $results = $this->ormService->timeQuery(fn() => $query->get());
+            try {
+                $results = $query->get();
+            } catch (QueryException $e) {
+                throw new UnexpectedException('Unable to list resource: Error executing query', 0, $e);
+            }
 
             if ($list_query->isReversed()) {
                 $results = array_reverse($results);
@@ -1318,18 +1321,18 @@ abstract class ResourceModel extends OrmModel
 
             try {
 
-                $query = $this->newQuery()->table($this->table_name)
+                $query = $this->newQuery()
                     ->select($fields)
-                    ->where($this->primary_key, Query::OPERATOR_EQUALS, $this->primaryKeyToBinary($primary_key_id));
+                    ->where($this->primary_key, Operator::EQUALS, $this->primaryKeyToBinary($primary_key_id));
 
                 $this->applyScope($query);
                 $query = $this->onReading($query);
 
+                $resource = $query->row();
+
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to read resource: Error building query');
             }
-
-            $resource = $this->ormService->timeQuery(fn() => $query->row());
 
             if (!$resource) {
                 throw new DoesNotExistException('Resource does not exist');
@@ -1420,16 +1423,14 @@ abstract class ResourceModel extends OrmModel
                         $this->primary_key => $this->primaryKeyToBinary($primary_key_id)
                     ]);
 
-                } catch (PDOException $e) {
+                } catch (QueryException $e) {
 
                     if ($this->isDuplicateKeyException($e)) {
                         throw new AlreadyExistsException('Unable to update resource: Unique field already exists');
                     }
 
-                    throw $e;
+                    throw new UnexpectedException('Unable to update resource: Error executing query', 0, $e);
 
-                } catch (QueryException) {
-                    throw new UnexpectedException('Unable to update resource: Error building query');
                 }
 
             }

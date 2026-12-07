@@ -24,13 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added overridable `ResourceModel::createRelatedModel()` method
 - Added `ResourceModel::getScope()` method to define conditions (e.g. tenant) applied to every query which reads the model's resources, including related fields returned by `list()`
 - Added `ResourceModel::getJoinConditions()` method
-- Added `OrmService::timeQuery()` method
 - Added PHPUnit tests
 
 ### Changed
 
 - **Breaking:** Minimum PHP version is now `8.4`
-- **Breaking:** Requires `bayfrontmedia/simple-pdo` `^6.0`
+- **Breaking:** Requires `bayfrontmedia/simple-pdo` `^6.0`, and therefore MySQL `8.0.19` or newer
+- **Breaking:** Requires `bayfrontmedia/bones` `^6.0`
 - **Breaking:** `ResourceModel` search only uses the model's `search_fields`. If none are defined, searching throws an `InvalidRequestException`
 - **Breaking:** Soft-deleted related resources returned by `list()` are now returned with `null` fields, instead of excluding the parent resource.
   The `withTrashed()` and `onlyTrashed()` methods no longer apply to related resources
@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Removed `ResourceModel::doBegin()` and `ResourceModel::doComplete()`. Traits should use `runAction()` instead
 - **Breaking:** Removed `SoftDeletes::resetTrashedFilters()`. Soft-deletes now override the `ResourceModel` methods `applyReadScope`, `resetReadScope`, `performDelete` and `getSoftDeleteField`
 - **Breaking:** `OrmCollection` constructor now receives the first and last cursors instead of the cursor field
+- **Breaking:** `OrmCollection::getAggregate()` now throws an `InvalidRequestException` when aggregate functions are requested with `group`, instead of calculating them for the first group only
 - Refactored `ResourceModel` for maintainability
 - `prune()` and `purgeTrashed()` now query resources in chunks
 - `prune()` now ignores resources which are already soft-deleted
@@ -48,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `replicate()` no longer validates fields twice
 - Duplicate key errors from the database are now thrown as `AlreadyExistsException`
 - `QueryParser` now validates `limit` is numeric and cursors are strings
+- `OrmCollection::getAggregate()` now returns numeric results as numbers without rounding, results with no matching rows as `0`, and other results (such as `MIN` and `MAX` of text or date columns) as provided by the database
+- `OrmModel::newQuery()` now returns a query for the model's table, created with `Db::table()` so its query time is recorded, and accepts an optional table name
 
 ### Fixed
 

@@ -27,10 +27,10 @@ class QueryParser implements QueryParserInterface
     /*
      * Valid pagination methods
      */
-    public const PAGINATION_PAGE = 'page';
-    public const PAGINATION_CURSOR = 'cursor';
-    public const PAGINATION_BEFORE = 'before';
-    public const PAGINATION_AFTER = 'after';
+    public const string PAGINATION_PAGE = 'page';
+    public const string PAGINATION_CURSOR = 'cursor';
+    public const string PAGINATION_BEFORE = 'before';
+    public const string PAGINATION_AFTER = 'after';
 
     private ?int $limit = null;
 

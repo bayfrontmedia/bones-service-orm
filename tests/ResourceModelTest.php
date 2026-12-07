@@ -64,7 +64,7 @@ class ResourceModelTest extends TestCase
             ]
         ])));
 
-        $this->assertStringContainsString(' WHERE `tenants`.`deleted_at` IS NULL AND (`tenants`.`name` = ? OR (`tenants`.`name` = ?)) ORDER BY', $model->captured->getLastQuery());
+        $this->assertStringContainsString(' WHERE `tenants`.`deleted_at` IS NULL AND (`tenants`.`name` = ? OR (`tenants`.`name` = ?)) ORDER BY', $model->captured->toSql());
 
     }
 
@@ -75,7 +75,7 @@ class ResourceModelTest extends TestCase
 
         $this->stopQuery(fn() => $model->onlyTrashed()->getCount());
 
-        $this->assertStringEndsWith(' WHERE `tenants`.`deleted_at` IS NOT NULL', $model->captured->getLastQuery());
+        $this->assertStringEndsWith(' WHERE `tenants`.`deleted_at` IS NOT NULL', $model->captured->toSql());
 
     }
 
@@ -86,7 +86,7 @@ class ResourceModelTest extends TestCase
 
         $this->stopQuery(fn() => $model->onlyTrashed()->exists(1));
 
-        $this->assertStringEndsWith(' WHERE `tenants`.`id` = ? AND `tenants`.`deleted_at` IS NOT NULL', $model->captured->getLastQuery());
+        $this->assertStringEndsWith(' WHERE `tenants`.`id` = ? AND `tenants`.`deleted_at` IS NOT NULL', $model->captured->toSql());
 
     }
 
@@ -97,11 +97,11 @@ class ResourceModelTest extends TestCase
 
         $this->stopQuery(fn() => $model->withTrashed()->getCount());
 
-        $this->assertStringNotContainsString('deleted_at', $model->captured->getLastQuery());
+        $this->assertStringNotContainsString('deleted_at', $model->captured->toSql());
 
         $this->stopQuery(fn() => $model->getCount());
 
-        $this->assertStringEndsWith(' WHERE `tenants`.`deleted_at` IS NULL', $model->captured->getLastQuery());
+        $this->assertStringEndsWith(' WHERE `tenants`.`deleted_at` IS NULL', $model->captured->toSql());
 
     }
 
@@ -121,7 +121,7 @@ class ResourceModelTest extends TestCase
 
         $this->stopQuery(fn() => $model->getCount());
 
-        $this->assertStringEndsWith(' WHERE `tenants`.`deleted_at` IS NULL', $model->captured->getLastQuery());
+        $this->assertStringEndsWith(' WHERE `tenants`.`deleted_at` IS NULL', $model->captured->toSql());
 
     }
 
@@ -158,7 +158,7 @@ class ResourceModelTest extends TestCase
 
         $this->stopQuery(fn() => $model->read(1));
 
-        $this->assertSame('SELECT `users`.`id`, `users`.`name`, `users`.`email`, `users`.`meta`, `users`.`tenant`, `users`.`created_at` FROM `users` WHERE `users`.`id` = ?', $model->captured->getLastQuery());
+        $this->assertSame('SELECT `users`.`id`, `users`.`name`, `users`.`email`, `users`.`meta`, `users`.`tenant`, `users`.`created_at` FROM `users` WHERE `users`.`id` = ?', $model->captured->toSql());
 
     }
 
@@ -187,14 +187,14 @@ class ResourceModelTest extends TestCase
         $model = new ProjectsModel(TestOrm::service());
 
         $this->stopQuery(fn() => $model->getCount());
-        $this->assertStringEndsWith(' WHERE `projects`.`tenant_id` = ?', $model->captured->getLastQuery());
+        $this->assertStringEndsWith(' WHERE `projects`.`tenant_id` = ?', $model->captured->toSql());
 
         $this->stopQuery(fn() => $model->read(1));
-        $this->assertStringEndsWith(' WHERE `projects`.`id` = ? AND `projects`.`tenant_id` = ?', $model->captured->getLastQuery());
-        $this->assertSame([1, 7], $model->captured->getLastParameters());
+        $this->assertStringEndsWith(' WHERE `projects`.`id` = ? AND `projects`.`tenant_id` = ?', $model->captured->toSql());
+        $this->assertSame([1, 7], $model->captured->getParameters());
 
         $this->stopQuery(fn() => $model->list(new QueryParser([])));
-        $this->assertStringContainsString(' WHERE `projects`.`tenant_id` = ? ORDER BY', $model->captured->getLastQuery());
+        $this->assertStringContainsString(' WHERE `projects`.`tenant_id` = ? ORDER BY', $model->captured->toSql());
 
     }
 

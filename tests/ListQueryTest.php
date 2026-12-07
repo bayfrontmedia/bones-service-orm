@@ -59,7 +59,7 @@ class ListQueryTest extends TestCase
 
         $query = $this->query($this->users(), []);
 
-        $this->assertSame('SELECT `users`.`id`, `users`.`name`, `users`.`email`, `users`.`meta`, `users`.`tenant`, `users`.`created_at` FROM `users` ORDER BY `users`.`id` ASC LIMIT 100 OFFSET 0', $query->getLastQuery());
+        $this->assertSame('SELECT `users`.`id`, `users`.`name`, `users`.`email`, `users`.`meta`, `users`.`tenant`, `users`.`created_at` FROM `users` ORDER BY `users`.`id` ASC LIMIT 100 OFFSET 0', $query->toSql());
 
     }
 
@@ -70,7 +70,7 @@ class ListQueryTest extends TestCase
             'fields' => 'name'
         ]);
 
-        $this->assertStringStartsWith('SELECT `users`.`name`, `users`.`id` FROM', $query->getLastQuery());
+        $this->assertStringStartsWith('SELECT `users`.`name`, `users`.`id` FROM', $query->toSql());
 
     }
 
@@ -81,7 +81,7 @@ class ListQueryTest extends TestCase
             'fields' => 'name,tenant.name,tenant.id'
         ]);
 
-        $sql = $query->getLastQuery();
+        $sql = $query->toSql();
 
         $this->assertStringContainsString('SELECT `users`.`name`, `t1`.`name` AS `_orm_1`, `t1`.`id` AS `_orm_2`, `users`.`id` FROM `users`', $sql);
         $this->assertStringContainsString(' LEFT JOIN `tenants` AS `t1` ON `users`.`tenant` = `t1`.`id` AND `t1`.`deleted_at` IS NULL', $sql);
@@ -117,8 +117,8 @@ class ListQueryTest extends TestCase
             ]
         ]);
 
-        $this->assertStringContainsString(' LEFT JOIN `projects` AS `p1` ON `tasks`.`project` = `p1`.`id` AND `p1`.`tenant_id` = ? WHERE (`p1`.`name` = ?)', $query->getLastQuery());
-        $this->assertSame([7, 'Secret'], $query->getLastParameters());
+        $this->assertStringContainsString(' LEFT JOIN `projects` AS `p1` ON `tasks`.`project` = `p1`.`id` AND `p1`.`tenant_id` = ? WHERE (`p1`.`name` = ?)', $query->toSql());
+        $this->assertSame([7, 'Secret'], $query->getParameters());
 
     }
 
@@ -127,7 +127,7 @@ class ListQueryTest extends TestCase
 
         $sql = $this->query($this->users(), [
             'fields' => 'tenant.owner.name'
-        ])->getLastQuery();
+        ])->toSql();
 
         $this->assertStringContainsString('`u2`.`name` AS `_orm_1`', $sql);
         $this->assertStringContainsString(' LEFT JOIN `tenants` AS `t1` ON `users`.`tenant` = `t1`.`id` AND `t1`.`deleted_at` IS NULL LEFT JOIN `users` AS `u2` ON `t1`.`owner` = `u2`.`id`', $sql);
@@ -139,7 +139,7 @@ class ListQueryTest extends TestCase
 
         $sql = $this->query($this->users(), [
             'fields' => '*.*'
-        ])->getLastQuery();
+        ])->toSql();
 
         $this->assertStringContainsString('`t1`.`id` AS `_orm_1`, `t1`.`name` AS `_orm_2`, `t1`.`owner` AS `_orm_3`', $sql);
         $this->assertStringNotContainsString('`users`.`tenant`', strstr($sql, ' FROM ', true)); // Related column is not selected
@@ -173,9 +173,9 @@ class ListQueryTest extends TestCase
 
         $sql = $this->query($this->users(), [
             'fields' => 'meta->address->city'
-        ])->getLastQuery();
+        ])->toSql();
 
-        $this->assertStringContainsString("`users`.`meta`->>'$.address.city'", $sql);
+        $this->assertStringContainsString("`users`.`meta`->>'$.\"address\".\"city\"'", $sql);
 
     }
 
@@ -227,8 +227,8 @@ class ListQueryTest extends TestCase
             ]
         ]);
 
-        $this->assertStringContainsString(' WHERE (BINARY `users`.`name` LIKE ? OR (BINARY `users`.`name` LIKE ? AND `users`.`email` IS NOT NULL)) ORDER BY', $query->getLastQuery());
-        $this->assertSame(['N%', 'S%'], $query->getLastParameters());
+        $this->assertStringContainsString(" WHERE (CAST(`users`.`name` AS BINARY) LIKE ? ESCAPE '!' OR (CAST(`users`.`name` AS BINARY) LIKE ? ESCAPE '!' AND `users`.`email` IS NOT NULL)) ORDER BY", $query->toSql());
+        $this->assertSame(['N%', 'S%'], $query->getParameters());
 
     }
 
@@ -265,7 +265,7 @@ class ListQueryTest extends TestCase
             ]
         ]);
 
-        $this->assertStringContainsString(' WHERE (`users`.`name` = ? OR (`users`.`name` = ? AND `users`.`email` = ?)) ORDER BY', $query->getLastQuery());
+        $this->assertStringContainsString(' WHERE (`users`.`name` = ? OR (`users`.`name` = ? AND `users`.`email` = ?)) ORDER BY', $query->toSql());
 
     }
 
@@ -295,7 +295,7 @@ class ListQueryTest extends TestCase
             ]
         ]);
 
-        $this->assertStringContainsString(' WHERE ((`users`.`name` = ? AND `users`.`email` = ?)) ORDER BY', $query->getLastQuery());
+        $this->assertStringContainsString(' WHERE ((`users`.`name` = ? AND `users`.`email` = ?)) ORDER BY', $query->toSql());
 
     }
 
@@ -310,7 +310,7 @@ class ListQueryTest extends TestCase
                     ]
                 ]
             ]
-        ])->getLastQuery();
+        ])->toSql();
 
         $this->assertStringContainsString(' WHERE (`u2`.`name` = ?)', $sql);
         $this->assertSame(2, substr_count($sql, 'LEFT JOIN'));
@@ -330,8 +330,8 @@ class ListQueryTest extends TestCase
             ]
         ]);
 
-        $this->assertStringContainsString('`users`.`name` = ?', $query->getLastQuery());
-        $this->assertSame(['GREATEST((SELECT 1),0)'], $query->getLastParameters());
+        $this->assertStringContainsString('`users`.`name` = ?', $query->toSql());
+        $this->assertSame(['GREATEST((SELECT 1),0)'], $query->getParameters());
 
     }
 
@@ -348,7 +348,7 @@ class ListQueryTest extends TestCase
             ]
         ]);
 
-        $this->assertSame([date('Y-m-d')], $query->getLastParameters());
+        $this->assertSame([date('Y-m-d')], $query->getParameters());
 
     }
 
@@ -373,12 +373,12 @@ class ListQueryTest extends TestCase
             ]
         ]);
 
-        $this->assertStringContainsString(' WHERE (`a1`.`id` = ? AND `posts`.`id` IN (?,?))', $query->getLastQuery());
+        $this->assertStringContainsString(' WHERE (`a1`.`id` = ? AND `posts`.`id` IN (?,?))', $query->toSql());
         $this->assertSame([
             Str::uuidToBin($uuid_1),
             Str::uuidToBin($uuid_1),
             Str::uuidToBin($uuid_2)
-        ], $query->getLastParameters());
+        ], $query->getParameters());
 
     }
 
@@ -429,8 +429,8 @@ class ListQueryTest extends TestCase
             'search' => 'JANE'
         ]);
 
-        $this->assertStringContainsString(' WHERE (LOWER(`users`.`name`) LIKE ? OR LOWER(`users`.`email`) LIKE ?)', $query->getLastQuery());
-        $this->assertSame(['%jane%', '%jane%'], $query->getLastParameters());
+        $this->assertStringContainsString(" WHERE (LOWER(`users`.`name`) LIKE ? ESCAPE '!' OR LOWER(`users`.`email`) LIKE ? ESCAPE '!')", $query->toSql());
+        $this->assertSame(['%jane%', '%jane%'], $query->getParameters());
 
     }
 
@@ -450,7 +450,7 @@ class ListQueryTest extends TestCase
 
         $sql = $this->query($this->users(), [
             'sort' => '-tenant.name,name'
-        ])->getLastQuery();
+        ])->toSql();
 
         $this->assertStringContainsString(' ORDER BY `t1`.`name` DESC, `users`.`name` ASC', $sql);
 
@@ -472,7 +472,7 @@ class ListQueryTest extends TestCase
 
         $sql = $this->query($this->users(), [
             'group' => 'tenant'
-        ])->getLastQuery();
+        ])->toSql();
 
         $this->assertStringContainsString(' GROUP BY `users`.`tenant`', $sql);
 
@@ -520,7 +520,7 @@ class ListQueryTest extends TestCase
         $sql = $this->query($this->users(), [
             'limit' => 20,
             'page' => 3
-        ])->getLastQuery();
+        ])->toSql();
 
         $this->assertStringEndsWith(' LIMIT 20 OFFSET 40', $sql);
 
@@ -534,8 +534,8 @@ class ListQueryTest extends TestCase
         ]);
 
         $this->assertTrue($list_query->isReversed());
-        $this->assertStringContainsString(' WHERE `users`.`id` < ? ORDER BY `users`.`id` DESC', $query->getLastQuery());
-        $this->assertSame(['50'], $query->getLastParameters());
+        $this->assertStringContainsString(' WHERE `users`.`id` < ? ORDER BY `users`.`id` DESC', $query->toSql());
+        $this->assertSame(['50'], $query->getParameters());
 
     }
 
@@ -547,7 +547,7 @@ class ListQueryTest extends TestCase
         ]);
 
         $this->assertFalse($list_query->isReversed());
-        $this->assertStringContainsString(' WHERE `users`.`id` > ? ORDER BY `users`.`id` ASC', $query->getLastQuery());
+        $this->assertStringContainsString(' WHERE `users`.`id` > ? ORDER BY `users`.`id` ASC', $query->toSql());
 
     }
 

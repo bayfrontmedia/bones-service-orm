@@ -41,15 +41,21 @@ Get table name.
 
 **Description:**
 
-Get new [Query](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md) instance.
+Get new [Query](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md) instance for a table, using the current database connection.
+
+The duration of each query it executes is recorded by the `Db` instance.
 
 **Parameters:**
 
-- (none)
+- `$table = ''` (string): Defaults to the model's table, which is required if the model has no table name
 
 **Returns:**
 
 - `Query`
+
+**Throws:**
+
+- `Bayfront\SimplePdo\Exceptions\QueryException`
 
 ## createUuid
 

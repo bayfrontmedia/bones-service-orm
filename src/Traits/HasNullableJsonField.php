@@ -4,6 +4,8 @@ namespace Bayfront\BonesService\Orm\Traits;
 
 use Bayfront\BonesService\Orm\Exceptions\InvalidFieldException;
 use Bayfront\BonesService\Orm\OrmService;
+use Bayfront\SimplePdo\Exceptions\QueryException;
+use Bayfront\SimplePdo\Identifier;
 
 /**
  * Has a JSON field whose keys are removed by passing a NULL value.
@@ -74,9 +76,21 @@ trait HasNullableJsonField
     protected function updateNullableJsonField(OrmService $ormService, string $table_name, string $primary_key_field, mixed $primary_key, string $json_field, array $array): ?array
     {
 
-        $meta = $ormService->db->single("SELECT $json_field FROM $table_name WHERE $primary_key_field = :id", [
-            'id' => $primary_key
-        ]);
+        try {
+
+            // Names are validated and quoted, so an invalid name throws a QueryException instead of being injected
+
+            $query = 'SELECT ' . Identifier::quote($json_field)
+                . ' FROM ' . Identifier::quote($table_name)
+                . ' WHERE ' . Identifier::quote($primary_key_field) . ' = :id';
+
+            $meta = $ormService->db->single($query, [
+                'id' => $primary_key
+            ]);
+
+        } catch (QueryException $e) {
+            throw new InvalidFieldException('Invalid nullable field: Unable to retrieve existing data', 0, $e);
+        }
 
         if (is_string($meta)) {
             $existing_meta = json_decode($meta, true);

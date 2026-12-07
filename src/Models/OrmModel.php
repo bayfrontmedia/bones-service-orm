@@ -5,6 +5,7 @@ namespace Bayfront\BonesService\Orm\Models;
 use Bayfront\Bones\Abstracts\Model;
 use Bayfront\BonesService\Orm\Exceptions\UnexpectedException;
 use Bayfront\BonesService\Orm\OrmService;
+use Bayfront\SimplePdo\Exceptions\QueryException;
 use Bayfront\SimplePdo\Query;
 use Bayfront\StringHelpers\Str;
 
@@ -44,15 +45,19 @@ abstract class OrmModel extends Model
     }
 
     /**
-     * Get new Query instance.
+     * Get new Query instance for a table, using the current database connection.
+     *
+     * The duration of each query it executes is recorded by the Db instance.
      *
      * See: https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md
      *
+     * @param string $table (Defaults to the model's table, which is required if the model has no table name)
      * @return Query
+     * @throws QueryException
      */
-    public function newQuery(): Query
+    public function newQuery(string $table = ''): Query
     {
-        return new Query($this->ormService->db->getCurrentConnection());
+        return $this->ormService->db->table($table !== '' ? $table : $this->table_name);
     }
 
     /**
