@@ -27,14 +27,14 @@
     "preferred-install": "dist"
   },
   "require": {
-    "php": ">=8.0",
+    "php": "^8.2",
     "bayfrontmedia/bones": "^5.3",
-    "bayfrontmedia/encryptor": "^2.0",
-    "bayfrontmedia/php-array-helpers": "^2.2",
-    "bayfrontmedia/php-sanitize": "^2.1",
-    "bayfrontmedia/simple-pdo": "^5.4.2",
-    "bayfrontmedia/php-string-helpers": "^2.3",
-    "bayfrontmedia/php-validator": "^4.0"
+    "bayfrontmedia/encryptor": "^2.1",
+    "bayfrontmedia/php-array-helpers": "^2.3",
+    "bayfrontmedia/php-sanitize": "^2.2",
+    "bayfrontmedia/simple-pdo": "^5.5",
+    "bayfrontmedia/php-string-helpers": "^2.4",
+    "bayfrontmedia/php-validator": "^4.2"
   },
   "autoload": {
     "psr-4": {
