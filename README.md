@@ -6,6 +6,7 @@ Object-relational mapping service for the Bones framework.
 - [Author](#author)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Tests](#tests)
 - [Documentation](#documentation)
 
 ## License
@@ -21,14 +22,22 @@ This project is open source and available under the [MIT License](LICENSE).
 
 ## Requirements
 
-* PHP >= 8.0 (Tested up to `8.4`)
-* Bones >= 5.3
-* PHP extensions: Ctype, JSON, OpenSSL, PDO
+- PHP `^8.2` (Tested up to `8.5`)
+- Bones `^5.3`
+- PHP extensions: Ctype, JSON, OpenSSL, PDO
 
 ## Installation
 
-```
+```shell
 composer require bayfrontmedia/bones-service-orm
+```
+
+## Tests
+
+```shell
+composer install
+composer test
+composer analyse
 ```
 
 ## Documentation

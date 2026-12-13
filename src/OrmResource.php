@@ -16,6 +16,7 @@ class OrmResource
 
     private ResourceModel $resourceModel;
     private mixed $primary_key_id;
+    /** @var array<mixed> */
     private array $resource;
 
     /**
@@ -74,13 +75,14 @@ class OrmResource
      */
     public function asObject(): object
     {
-        return json_decode(json_encode($this->resource));
+        $object = json_decode((string)json_encode($this->resource));
+        return is_object($object) ? $object : (object)[];
     }
 
     /**
      * Get entire resource as an array.
      *
-     * @return array
+     * @return array<mixed>
      */
     public function read(): array
     {

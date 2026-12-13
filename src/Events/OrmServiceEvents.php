@@ -22,6 +22,7 @@ class OrmServiceEvents extends EventSubscriber implements EventSubscriberInterfa
 
     /**
      * @inheritDoc
+     * @return array<EventSubscription>
      */
     public function getSubscriptions(): array
     {

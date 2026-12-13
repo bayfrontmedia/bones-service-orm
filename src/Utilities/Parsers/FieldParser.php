@@ -1,4 +1,4 @@
-<?php
+<?php /** @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection */
 
 namespace Bayfront\BonesService\Orm\Utilities\Parsers;
 
@@ -11,8 +11,14 @@ use Bayfront\BonesService\Orm\Interfaces\FieldParserInterface;
 class FieldParser implements FieldParserInterface
 {
 
+    /**
+     * @var array<mixed>
+     */
     private array $query;
 
+    /**
+     * @param array<mixed> $query (Array representing the $_GET superglobal variable)
+     */
     public function __construct(array $query)
     {
         $this->query = $query;
@@ -22,7 +28,7 @@ class FieldParser implements FieldParserInterface
      * Explode commas if a string.
      *
      * @param mixed $value
-     * @return array
+     * @return array<mixed>
      */
     private function explodeCommas(mixed $value): array
     {

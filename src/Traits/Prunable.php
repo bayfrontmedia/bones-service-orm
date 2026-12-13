@@ -60,7 +60,7 @@ trait Prunable
         }
 
         foreach ($results as $result) {
-            $this->delete($result);
+            $this->delete($this->primaryKeyFromBinary($result));
         }
 
     }

@@ -1,16 +1,24 @@
-<?php
+<?php /** @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection */
 
 namespace Bayfront\BonesService\Orm\Interfaces;
 
 interface QueryParserInterface
 {
 
+    /*
+     * Valid pagination methods
+     */
+    public const PAGINATION_PAGE = 'page';
+    public const PAGINATION_CURSOR = 'cursor';
+    public const PAGINATION_BEFORE = 'before';
+    public const PAGINATION_AFTER = 'after';
+
     /**
      * Get fields to be returned in dot notation.
      *
      * See: https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#select
      *
-     * @return array
+     * @return array<mixed>
      */
     public function getFields(): array;
 
@@ -19,7 +27,7 @@ interface QueryParserInterface
      *
      * See: https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#where
      *
-     * @return array
+     * @return array<mixed>
      */
     public function getFilter(): array;
 
@@ -38,7 +46,7 @@ interface QueryParserInterface
      * Values without a prefix or prefixed with a + will be ordered ascending.
      * Values prefixed with a - will be ordered descending.
      *
-     * @return array
+     * @return array<mixed>
      */
     public function getSort(): array;
 
@@ -47,7 +55,7 @@ interface QueryParserInterface
      *
      * See: https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#groupby
      *
-     * @return array
+     * @return array<mixed>
      */
     public function getGroup(): array;
 
@@ -93,7 +101,7 @@ interface QueryParserInterface
      *
      * See: https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#aggregate
      *
-     * @return array
+     * @return array<mixed>
      */
     public function getAggregate(): array;
 

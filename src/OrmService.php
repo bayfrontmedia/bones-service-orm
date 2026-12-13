@@ -18,6 +18,7 @@ class OrmService extends Service
     public EventService $events;
     public FilterService $filters;
     public Db $db;
+    /** @var array<mixed> */
     private array $config;
 
     /**
@@ -27,7 +28,7 @@ class OrmService extends Service
      * @param EventService $events
      * @param FilterService $filters
      * @param Db $db
-     * @param array $config
+     * @param array<mixed> $config
      * @throws OrmServiceException
      */
 
@@ -45,7 +46,7 @@ class OrmService extends Service
         try {
             $this->events->addSubscriptions(new OrmServiceEvents());
         } catch (ServiceException $e) {
-            throw new OrmServiceException('Unable to start OrmService: ' . $e->getMessage(), $e->getCode(), $e->getPrevious());
+            throw new OrmServiceException('Unable to start OrmService: ' . $e->getMessage(), $e->getCode(), $e);
         }
 
         // Enqueue filters
@@ -53,7 +54,7 @@ class OrmService extends Service
         try {
             $this->filters->addSubscriptions(new OrmServiceFilters());
         } catch (ServiceException $e) {
-            throw new OrmServiceException('Unable to start RbacService: ' . $e->getMessage(), $e->getCode(), $e->getPrevious());
+            throw new OrmServiceException('Unable to start OrmService: ' . $e->getMessage(), $e->getCode(), $e);
         }
 
         $this->events->doEvent('orm.start', $this);

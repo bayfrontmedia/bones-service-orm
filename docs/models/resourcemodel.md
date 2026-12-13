@@ -55,14 +55,14 @@ Methods include:
 
 ## primary_key
 
-Primary key field. This field must be [readable](#allowed_fields_read).
+Primary key field. This field is always readable, and is added to [allowed_fields_read](#allowed_fields_read) if not defined.
 
 - Visibility: `protected`
 - Type: `string`
 
 ## cursor_field
 
-Unique, sequential field to use for cursor-based pagination. This field must be [readable](#allowed_fields_read).
+Unique, sequential field to use for cursor-based pagination. This field is always readable, and is added to [allowed_fields_read](#allowed_fields_read) if not defined.
 
 - Visibility: `protected`
 - Type: `string`
@@ -162,7 +162,7 @@ Fields which can be read from the resource.
 
 ## search_fields
 
-Fields which are searched. These fields must be [readable](#allowed_fields_read).
+Fields which are searched. These fields are always readable, and are added to [allowed_fields_read](#allowed_fields_read) if not defined.
 For best performance, all searchable fields should be indexed.
 
 When empty, all readable fields will be used.
@@ -241,6 +241,9 @@ Filter query before reading resource(s).
 **Description:**
 
 Filter fields after a resource is read.
+
+When listing resources, related fields are filtered through the `onRead` method of the related model,
+before the resource they belong to.
 
 **Parameters:**
 
@@ -357,9 +360,11 @@ The name of the function is passed as a parameter.
 
 **Description:**
 
-Called after any actionable ResourceModel method is executed.
+Called after any actionable `ResourceModel` method is executed.
 Functions executed inside another are ignored.
 The name of the function is passed as a parameter.
+
+This method is not called if the method throws an exception.
 
 **Parameters:**
 

@@ -93,47 +93,53 @@ trait SoftDeletes
 
         $this->doBegin(__FUNCTION__);
 
-        /*
-         * Include soft-deleted resources in the next query.
-         * This gets reset with the read() method.
-         */
+        try {
 
-        $this->with_trashed = true;
+            /*
+             * Include soft-deleted resources in the next query.
+             * This gets reset with the read() method.
+             */
 
-        $previous = $this->find($primary_key_id);
+            $this->with_trashed = true;
 
-        $this->onRestoring($previous);
+            $previous = $this->find($primary_key_id);
 
-        $deleted_at_field = $this->getDeletedAtField();
+            $this->onRestoring($previous);
 
-        // Convert primary key to binary for binary fields
+            $deleted_at_field = $this->getDeletedAtField();
 
-        $pk_for_update = $this->primaryKeyToBinary($primary_key_id);
+            // Convert primary key to binary for binary fields
 
-        /*
-         * Must bypass the field validations used in the update() method
-         * in order to modify the $deleted_at_field.
-         */
+            $pk_for_update = $this->primaryKeyToBinary($primary_key_id);
 
-        $this->ormService->db->query('UPDATE ' . $this->table_name . ' SET ' . $deleted_at_field . ' = NULL WHERE ' . $this->primary_key . ' = :primaryKey', [
-            'primaryKey' => $pk_for_update
-        ]);
+            /*
+             * Must bypass the field validations used in the update() method
+             * in order to modify the $deleted_at_field.
+             */
 
-        if ($this->ormService->db->rowCount() > 0) {
+            $this->ormService->db->query('UPDATE ' . $this->table_name . ' SET ' . $deleted_at_field . ' = NULL WHERE ' . $this->primary_key . ' = :primaryKey', [
+                'primaryKey' => $pk_for_update
+            ]);
 
-            try {
-                $resource = $this->find($primary_key_id);
-            } catch (DoesNotExistException) {
-                throw new UnexpectedException('Unable to restore resource: Restored resource not found');
+            if ($this->ormService->db->rowCount() > 0) {
+
+                try {
+                    $resource = $this->find($primary_key_id);
+                } catch (DoesNotExistException) {
+                    throw new UnexpectedException('Unable to restore resource: Restored resource not found');
+                }
+
+                $this->onRestored($resource, $previous);
+                $this->ormService->events->doEvent('orm.resource.restored', $resource, $previous);
+                $this->doComplete(__FUNCTION__);
+                return $resource;
             }
 
-            $this->onRestored($resource, $previous);
-            $this->ormService->events->doEvent('orm.resource.restored', $resource, $previous);
-            $this->doComplete(__FUNCTION__);
-            return $resource;
-        }
+            throw new UnexpectedException('Unable to restore resource: Resource not updated');
 
-        throw new UnexpectedException('Unable to restore resource: Resource not updated');
+        } finally {
+            $this->doReset(__FUNCTION__);
+        }
 
     }
 
@@ -155,39 +161,45 @@ trait SoftDeletes
 
         $this->doBegin(__FUNCTION__);
 
-        /*
-         * Include soft-deleted resources in the next query.
-         * This gets reset with the read() method.
-         */
-
-        $this->with_trashed = true;
-
         try {
-            $resource = $this->find($primary_key_id);
-        } catch (DoesNotExistException) {
+
+            /*
+             * Include soft-deleted resources in the next query.
+             * This gets reset with the read() method.
+             */
+
+            $this->with_trashed = true;
+
+            try {
+                $resource = $this->find($primary_key_id);
+            } catch (DoesNotExistException) {
+                $this->doComplete(__FUNCTION__);
+                return false;
+            }
+
+            $this->onDeleting($resource);
+
+            // Convert primary key to binary for binary fields
+
+            $pk_for_delete = $this->primaryKeyToBinary($primary_key_id);
+
+            $deleted = $this->ormService->db->delete($this->table_name, [
+                $this->primary_key => $pk_for_delete
+            ]);
+
+            if ($deleted) { // Ensure deleted from db
+                $this->onDeleted($resource);
+                $this->ormService->events->doEvent('orm.resource.deleted', $resource);
+                $this->doComplete(__FUNCTION__);
+                return true;
+            }
+
             $this->doComplete(__FUNCTION__);
             return false;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $this->onDeleting($resource);
-
-        // Convert primary key to binary for binary fields
-
-        $pk_for_delete = $this->primaryKeyToBinary($primary_key_id);
-
-        $deleted = $this->ormService->db->delete($this->table_name, [
-            $this->primary_key => $pk_for_delete
-        ]);
-
-        if ($deleted) { // Ensure deleted from db
-            $this->onDeleted($resource);
-            $this->ormService->events->doEvent('orm.resource.deleted', $resource);
-            $this->doComplete(__FUNCTION__);
-            return true;
-        }
-
-        $this->doComplete(__FUNCTION__);
-        return false;
 
     }
 
@@ -209,33 +221,39 @@ trait SoftDeletes
 
         $this->doBegin(__FUNCTION__);
 
-        $datetime = date('Y-m-d H:i:s', $timestamp);
-
-        $query = $this->newQuery();
-
         try {
 
-            $query->table($this->table_name)->select([
-                $this->primary_key
-            ])->where($this->getDeletedAtField(), $query::OPERATOR_LESS_THAN, $datetime);
+            $datetime = date('Y-m-d H:i:s', $timestamp);
 
-        } catch (QueryException) {
-            throw new UnexpectedException('Unable to purge trashed resources: Invalid query operator');
+            $query = $this->newQuery();
+
+            try {
+
+                $query->table($this->table_name)->select([
+                    $this->primary_key
+                ])->where($this->getDeletedAtField(), $query::OPERATOR_LESS_THAN, $datetime);
+
+            } catch (QueryException) {
+                throw new UnexpectedException('Unable to purge trashed resources: Invalid query operator');
+            }
+
+            $start_time = microtime(true);
+            $results = $query->get();
+            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+
+            if (!empty($results)) {
+                $results = Arr::pluck($results, $this->primary_key);
+            }
+
+            foreach ($results as $result) {
+                $this->hardDelete($this->primaryKeyFromBinary($result));
+            }
+
+            $this->doComplete(__FUNCTION__);
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $start_time = microtime(true);
-        $results = $query->get();
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
-
-        if (!empty($results)) {
-            $results = Arr::pluck($results, $this->primary_key);
-        }
-
-        foreach ($results as $result) {
-            $this->hardDelete($result);
-        }
-
-        $this->doComplete(__FUNCTION__);
 
     }
 
@@ -257,13 +275,19 @@ trait SoftDeletes
 
         $this->doBegin(__FUNCTION__);
 
-        $deleted_at = $this->getDeletedAtField();
+        try {
 
-        $this->ormService->db->query("DELETE FROM $this->table_name WHERE $deleted_at < :date", [
-            'date' => date('Y-m-d H:i:s', $timestamp)
-        ]);
+            $deleted_at = $this->getDeletedAtField();
 
-        $this->doComplete(__FUNCTION__);
+            $this->ormService->db->query("DELETE FROM $this->table_name WHERE $deleted_at < :date", [
+                'date' => date('Y-m-d H:i:s', $timestamp)
+            ]);
+
+            $this->doComplete(__FUNCTION__);
+
+        } finally {
+            $this->doReset(__FUNCTION__);
+        }
 
     }
 

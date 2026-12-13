@@ -1,4 +1,4 @@
-<?php
+<?php /** @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection */
 
 namespace Bayfront\BonesService\Orm\Models;
 
@@ -31,15 +31,15 @@ abstract class ResourceModel extends OrmModel
     {
 
         if (!isset($this->default_limit)) {
-            $this->default_limit = (int)$ormService->getConfig('resource.default_limit', 100);
+            $this->default_limit = $this->getConfigInt($ormService, 'resource.default_limit', 100);
         }
 
         if (!isset($this->max_limit)) {
-            $this->max_limit = (int)$ormService->getConfig('resource.max_limit', -1);
+            $this->max_limit = $this->getConfigInt($ormService, 'resource.max_limit', -1);
         }
 
         if (!isset($this->max_related_depth)) {
-            $this->max_related_depth = (int)$ormService->getConfig('resource.max_related_depth', 3);
+            $this->max_related_depth = $this->getConfigInt($ormService, 'resource.max_related_depth', 3);
         }
 
         // Required readable fields
@@ -54,8 +54,29 @@ abstract class ResourceModel extends OrmModel
     }
 
     /**
+     * Get ORM service configuration value as an integer.
+     *
+     * @param OrmService $ormService
+     * @param string $key
+     * @param int $default
+     * @return int
+     */
+    private function getConfigInt(OrmService $ormService, string $key, int $default): int
+    {
+
+        $value = $ormService->getConfig($key, $default);
+
+        if (is_scalar($value) || $value === null) {
+            return (int)$value;
+        }
+
+        return $default;
+
+    }
+
+    /**
      * Primary key field.
-     * This field must be readable.
+     * This field is always readable, and is added to $allowed_fields_read if not defined.
      *
      * @var string
      */
@@ -63,7 +84,7 @@ abstract class ResourceModel extends OrmModel
 
     /**
      * Unique, sequential field to use for cursor-based pagination.
-     * This field must be readable.
+     * This field is always readable, and is added to $allowed_fields_read if not defined.
      *
      * @var string
      */
@@ -75,14 +96,14 @@ abstract class ResourceModel extends OrmModel
      *
      * This associates the column in this model's table with the primary key of the related ResourceModel.
      *
-     * @var array
+     * @var array<string, string>
      */
     protected array $related_fields = [];
 
     /**
      * Fields which are required when creating resource.
      *
-     * @var array
+     * @var array<string>
      */
     protected array $required_fields = [];
 
@@ -92,7 +113,7 @@ abstract class ResourceModel extends OrmModel
      *
      * See: https://github.com/bayfrontmedia/php-validator/blob/master/docs/validator.md
      *
-     * @var array
+     * @var array<string, mixed>
      */
     protected array $allowed_fields_write = [];
 
@@ -101,7 +122,9 @@ abstract class ResourceModel extends OrmModel
      * These fields will be converted from UUID to binary when writing,
      * and from binary to UUID when reading.
      *
-     * @var array
+     * Binary fields are excluded from search queries as they cannot be searched using LIKE.
+     *
+     * @var array<string>
      */
     protected array $binary_fields = [];
 
@@ -111,33 +134,34 @@ abstract class ResourceModel extends OrmModel
      *
      * Uniqueness of a single field as a string, or across multiple fields as an array.
      *
-     * *NOTE:** `null` values are always allowed.
+     * **NOTE:** `null` values are always allowed.
      *
-     * @var array
+     * @var array<string|array<string>>
      */
     protected array $unique_fields = [];
 
     /**
      * Fields which can be read from the resource.
      *
-     * @var array
+     * @var array<string>
      */
     protected array $allowed_fields_read = [
         'id'
     ];
 
     /**
-     * Fields which are searched. These fields must be readable.
+     * Fields which are searched. These fields are always readable, and are added to $allowed_fields_read if not defined.
      * For best performance, all searchable fields should be indexed.
      *
      * When empty, all readable fields will be used.
      *
-     * @var array
+     * @var array<string>
      */
     protected array $search_fields = [];
 
     /**
      * Maximum related field depth allowed to query.
+     * If set, this value overrides the ORM service config value.
      *
      * @var int
      */
@@ -145,6 +169,7 @@ abstract class ResourceModel extends OrmModel
 
     /**
      * Default query limit when none is specified.
+     * If set, this value overrides the ORM service config value.
      *
      * @var int
      */
@@ -152,6 +177,7 @@ abstract class ResourceModel extends OrmModel
 
     /**
      * Maximum limit allowed to query, or -1 for unlimited.
+     * If set, this value overrides the ORM service config value.
      *
      * @var int
      */
@@ -160,7 +186,7 @@ abstract class ResourceModel extends OrmModel
     /**
      * Validate allowed fields before create/update.
      *
-     * @param array $fields
+     * @param array<string, mixed> $fields
      * @param string $action
      * @return void
      * @throws InvalidFieldException
@@ -193,7 +219,7 @@ abstract class ResourceModel extends OrmModel
      * NOTE:
      * Soft-deleted related fields are never included.
      *
-     * @param array $fields
+     * @param array<string, mixed> $fields
      * @param string $action
      * @return void
      * @throws DoesNotExistException
@@ -229,7 +255,7 @@ abstract class ResourceModel extends OrmModel
     private function decodeCursor(string $cursor, string $pagination_method): string
     {
 
-        $cursor = base64_decode($cursor);
+        $cursor = base64_decode($cursor, true);
 
         if ($cursor === false) {
             throw new InvalidRequestException('Unable to list resource: Invalid ' . $pagination_method . ' cursor value');
@@ -249,7 +275,7 @@ abstract class ResourceModel extends OrmModel
      * Related resource instances.
      * Key = namespaced class, value = instance
      *
-     * @var array
+     * @var array<string, ResourceModel>
      */
     private array $resource_instances = [];
 
@@ -257,7 +283,7 @@ abstract class ResourceModel extends OrmModel
      * Joins to add to list() query.
      * Prevents the same table from being joined more than once.
      *
-     * @var array
+     * @var array<string, array<string, string>>
      */
     private array $list_joins = [];
 
@@ -319,7 +345,7 @@ abstract class ResourceModel extends OrmModel
     /**
      * Ensure filter is only applied once per joined table reference.
      *
-     * @var array
+     * @var array<string>
      */
     private array $soft_deleted_models = [];
 
@@ -339,7 +365,9 @@ abstract class ResourceModel extends OrmModel
          * Trait: SoftDeletes
          */
 
-        if (!in_array(SoftDeletes::class, Helpers::classUses($model))) {
+        $model_soft_deletes = $this->getSoftDeletes($model);
+
+        if ($model_soft_deletes === null) {
             return;
         }
 
@@ -352,13 +380,13 @@ abstract class ResourceModel extends OrmModel
 
         $this->soft_deleted_models[] = $table_ref;
 
-        /** @var SoftDeletes $model */
-        $deleted_at_field = $model->getDeletedAtField();
+        $deleted_at_field = $model_soft_deletes['field'];
 
-        if (in_array(SoftDeletes::class, Helpers::classUses($this))) {
+        $soft_deletes = $this->getSoftDeletes($this);
 
-            /** @var SoftDeletes $this */
-            if ($this->only_trashed === true) {
+        if ($soft_deletes !== null) {
+
+            if ($soft_deletes['only_trashed'] === true) {
 
                 try {
                     $query->where($table_ref . '.' . $deleted_at_field, $query::OPERATOR_NOT_NULL, true);
@@ -366,7 +394,7 @@ abstract class ResourceModel extends OrmModel
                     throw new InvalidRequestException('Unable to list resource: Invalid filter for only trashed related soft delete field (' . $deleted_at_field . ')');
                 }
 
-            } else if ($this->with_trashed === false) {
+            } else if ($soft_deletes['with_trashed'] === false) {
 
                 try {
                     $query->where($table_ref . '.' . $deleted_at_field, $query::OPERATOR_NULL, true);
@@ -394,9 +422,18 @@ abstract class ResourceModel extends OrmModel
      * (e.g., "app_contacts:app_attendance.contact"), so the same table joined via a
      * different parent column will still receive a unique alias.
      */
+    /** @var array<string, string> */
     private array $joined_tables = []; // key = "related_table:parent_table.parent_column", value = alias
 
     private int $join_count = 0;
+
+    /**
+     * Related model instance of each joined alias.
+     * Key = alias, value = ResourceModel instance
+     *
+     * @var array<string, ResourceModel>
+     */
+    private array $join_alias_models = [];
 
     /**
      * Get an existing alias for a related join, or create the join if needed.
@@ -433,6 +470,7 @@ abstract class ResourceModel extends OrmModel
         ];
 
         $this->joined_tables[$join_key] = $rel_alias;
+        $this->join_alias_models[$rel_alias] = $rel_model;
 
         return $rel_alias;
 
@@ -453,20 +491,21 @@ abstract class ResourceModel extends OrmModel
     /**
      * Create nested joins for filter fields > 1 level deep up to the max_related_depth.
      *
-     * @param array $field_parts Array of field path parts (e.g., ['tenant', 'owner', 'name'])
+     * @param array<string> $field_parts Array of field path parts (e.g., ['tenant', 'owner', 'name'])
      * @param ResourceModel $model Current model to traverse from
      * @param string $parent_alias Alias of the parent table (or table name for first level)
+     * @param string $type Type of field used in exception messages (e.g., filter or sort)
      * @return string|null The final field reference (alias.column) or null if invalid
      * @throws InvalidRequestException
      * @throws UnexpectedException
      */
-    private function createNestedFilterJoins(array $field_parts, ResourceModel $model, string $parent_alias): ?string
+    private function createNestedFilterJoins(array $field_parts, ResourceModel $model, string $parent_alias, string $type = 'filter'): ?string
     {
 
         if (count($field_parts) < 2) {
             return null;
         } else if (count($field_parts) > $this->max_related_depth) {
-            throw new InvalidRequestException('Unable to list resource: Request exceeds maximum related filter depth (' . $this->max_related_depth . ')');
+            throw new InvalidRequestException('Unable to list resource: Request exceeds maximum related ' . $type . ' depth (' . $this->max_related_depth . ')');
         }
 
         $related_field = array_shift($field_parts);
@@ -475,13 +514,13 @@ abstract class ResourceModel extends OrmModel
         // Check if the related field exists in this model
 
         if (!isset($model->related_fields[$related_field])) {
-            throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $related_field . ')');
+            throw new InvalidRequestException('Unable to list resource: Invalid ' . $type . ' field (' . $related_field . ')');
         }
 
         // Verify the related field is readable
 
         if (!in_array($related_field, $model->allowed_fields_read)) {
-            throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $related_field . ')');
+            throw new InvalidRequestException('Unable to list resource: Invalid ' . $type . ' field (' . $related_field . ')');
         }
 
         $rel_model = $this->getRelatedModel($model->related_fields[$related_field]);
@@ -497,7 +536,7 @@ abstract class ResourceModel extends OrmModel
             // Verify the column is readable
 
             if (!in_array($column_name, $rel_model->allowed_fields_read)) {
-                throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $column_name . ')');
+                throw new InvalidRequestException('Unable to list resource: Invalid ' . $type . ' field (' . $column_name . ')');
             }
 
             return $rel_alias . '.' . $column_name;
@@ -505,7 +544,52 @@ abstract class ResourceModel extends OrmModel
 
         // Recursively process deeper levels
 
-        return $this->createNestedFilterJoins($field_parts, $rel_model, $rel_alias);
+        return $this->createNestedFilterJoins($field_parts, $rel_model, $rel_alias, $type);
+
+    }
+
+    /**
+     * Resolve a related field in dot notation to its joined alias and column,
+     * creating the necessary joins up to the max_related_depth.
+     *
+     * @param string $field (Related field in dot notation)
+     * @param string $type (Type of field used in exception messages)
+     * @return string (alias.column)
+     * @throws InvalidRequestException
+     * @throws UnexpectedException
+     */
+    private function resolveRelatedField(string $field, string $type): string
+    {
+
+        $resolved = $this->createNestedFilterJoins(explode('.', $field), $this, $this->getTableName(), $type);
+
+        if ($resolved === null) {
+            throw new InvalidRequestException('Unable to list resource: Invalid ' . $type . ' field (' . $field . ')');
+        }
+
+        return $resolved;
+
+    }
+
+    /**
+     * Is field a binary field?
+     * Related fields must be resolved to their joined alias (alias.column).
+     *
+     * @param string $field
+     * @return bool
+     */
+    private function isBinaryField(string $field): bool
+    {
+
+        if (str_contains($field, '.')) {
+
+            [$alias, $column] = explode('.', $field, 2);
+
+            return isset($this->join_alias_models[$alias]) && in_array($column, $this->join_alias_models[$alias]->binary_fields);
+
+        }
+
+        return in_array($field, $this->binary_fields);
 
     }
 
@@ -514,7 +598,7 @@ abstract class ResourceModel extends OrmModel
      *
      * @param Query $query
      * @param ResourceModel $model
-     * @param array $fields
+     * @param array<mixed> $fields
      * @param string $column
      * @param string|null $alias
      * @return void
@@ -525,6 +609,10 @@ abstract class ResourceModel extends OrmModel
     {
 
         foreach ($fields as $field) {
+
+            if (!is_string($field)) {
+                throw new InvalidRequestException('Unable to list resource: Invalid field format');
+            }
 
             if (str_contains($field, '.')) { // Related
 
@@ -610,7 +698,10 @@ abstract class ResourceModel extends OrmModel
 
                     $json_field = explode('->', $field, 2);
 
-                    if (!in_array($json_field[0], $model->allowed_fields_read)) {
+                    // Protect against SQL injection by validating JSON keys
+
+                    if (preg_match('/^[A-Za-z0-9_$]+(?:->[A-Za-z0-9_$]+)+$/', $field) !== 1
+                        || !in_array($json_field[0], $model->allowed_fields_read)) {
 
                         if ($column == '') {
                             $field = $json_field[0];
@@ -673,8 +764,23 @@ abstract class ResourceModel extends OrmModel
     private bool $condition_opened = false;
 
     /**
+     * Reset the state used to build the list() query.
+     *
+     * @return void
+     */
+    private function resetListState(): void
+    {
+        $this->list_joins = [];
+        $this->joined_tables = [];
+        $this->join_alias_models = [];
+        $this->join_count = 0;
+        $this->soft_deleted_models = [];
+        $this->condition_opened = false;
+    }
+
+    /**
      * @param Query $query
-     * @param array $filters
+     * @param array<mixed> $filters
      * @param string $condition
      * @return void
      * @throws InvalidRequestException
@@ -700,41 +806,9 @@ abstract class ResourceModel extends OrmModel
 
                 if (str_contains($field, '.')) {
 
-                    $field_exp = explode('.', $field);
-                    $field_exp_count = count($field_exp);
-
-                    if (!isset($this->related_fields[$field_exp[0]])) {
-                        throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $field . ')');
-                    }
-
-                    if (!in_array($field_exp[0], $this->allowed_fields_read)) {
-                        throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $field . ')');
-                    }
-
-                    if ($field_exp_count == 2) {
-
-                        $rel_model = $this->getRelatedModel($this->related_fields[$field_exp[0]]);
-
-                        if (!in_array($field_exp[1], $rel_model->allowed_fields_read)) {
-                            throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $field . ')');
-                        }
-
-                        $rel_alias = $this->getOrCreateJoinAlias($this, $this->getTableName(), $field_exp[0]);
-
-                        $field = $rel_alias . '.' . $field_exp[1];
-                        $join_found = true;
-
-                    } else if ($field_exp_count > 2) {
-
-                        // Handle nested filters > 1 level deep
-                        $nested_field = $this->createNestedFilterJoins($field_exp, $this, $this->getTableName());
-
-                        if ($nested_field !== null) {
-                            $field = $nested_field;
-                            $join_found = true;
-                        }
-
-                    }
+                    // Handle related filters up to max_related_depth
+                    $field = $this->resolveRelatedField($field, 'filter');
+                    $join_found = true;
 
                 }
 
@@ -756,8 +830,8 @@ abstract class ResourceModel extends OrmModel
 
                         // Convert UUID to binary for binary fields
 
-                        if (in_array($field, $this->binary_fields) && is_string($value)) {
-                            $value = Str::uuidToBin($value);
+                        if ($this->isBinaryField($field) && is_string($value)) {
+                            $value = $this->uuidToBinary($value);
                         }
 
                         try {
@@ -804,39 +878,8 @@ abstract class ResourceModel extends OrmModel
 
                                 if (str_contains($col, '.')) {
 
-                                    $col_exp = explode('.', $col);
-                                    $col_exp_count = count($col_exp);
-
-                                    if (!isset($this->related_fields[$col_exp[0]])) {
-                                        throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $col . ')');
-                                    }
-
-                                    if (!in_array($col_exp[0], $this->allowed_fields_read)) {
-                                        throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $col . ')');
-                                    }
-
-                                    if ($col_exp_count == 2) {
-
-                                        $rel_model = $this->getRelatedModel($this->related_fields[$col_exp[0]]);
-
-                                        if (!in_array($col_exp[1], $rel_model->allowed_fields_read)) {
-                                            throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $col . ')');
-                                        }
-
-                                        $rel_alias = $this->getOrCreateJoinAlias($this, $this->getTableName(), $col_exp[0]);
-                                        $resolved_col = $rel_alias . '.' . $col_exp[1];
-
-                                    } else if ($col_exp_count > 2) {
-
-                                        $nested_col = $this->createNestedFilterJoins($col_exp, $this, $this->getTableName());
-
-                                        if ($nested_col === null) {
-                                            throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $col . ')');
-                                        }
-
-                                        $resolved_col = $nested_col;
-
-                                    }
+                                    // Handle related filters up to max_related_depth
+                                    $resolved_col = $this->resolveRelatedField($col, 'filter');
 
                                 } else if (!in_array($col, $this->allowed_fields_read)) {
                                     throw new InvalidRequestException('Unable to list resource: Invalid filter field (' . $col . ')');
@@ -846,14 +889,8 @@ abstract class ResourceModel extends OrmModel
 
                                     // Convert UUID to binary for binary fields
 
-                                    /*
-                                    if (in_array($resolved_col, $this->binary_fields) && is_string($v)) {
-                                        $v = Str::uuidToBin($v);
-                                    }
-                                    */
-
-                                    if (in_array($col, $this->binary_fields) && is_string($v)) {
-                                        $v = Str::uuidToBin($v);
+                                    if ($this->isBinaryField($resolved_col) && is_string($v)) {
+                                        $v = $this->uuidToBinary($v);
                                     }
 
                                     try {
@@ -881,6 +918,10 @@ abstract class ResourceModel extends OrmModel
                         try {
                             $query->startGroup(strtoupper(ltrim($field, '_')));
                         } catch (QueryException) {
+                            throw new InvalidRequestException('Unable to list resource: Invalid filter group condition');
+                        }
+
+                        if (!is_array($val)) {
                             throw new InvalidRequestException('Unable to list resource: Invalid filter group condition');
                         }
 
@@ -957,7 +998,7 @@ abstract class ResourceModel extends OrmModel
      * Add sort/ORDER BY to list query.
      *
      * @param Query $query
-     * @param array $fields
+     * @param array<mixed> $fields
      * @return void
      * @throws InvalidRequestException
      * @throws UnexpectedException
@@ -975,6 +1016,10 @@ abstract class ResourceModel extends OrmModel
 
             foreach ($fields as $v) {
 
+                if (!is_string($v)) {
+                    throw new InvalidRequestException('Unable to list resource: Invalid sort field format');
+                }
+
                 $prefix = '';
 
                 if (str_starts_with($v, '-') || str_starts_with($v, '+')) {
@@ -984,44 +1029,8 @@ abstract class ResourceModel extends OrmModel
 
                 if (str_contains($v, '.')) {
 
-                    $field_exp = explode('.', $v);
-
-                    if (!isset($this->related_fields[$field_exp[0]])) {
-                        throw new InvalidRequestException('Unable to list resource: Invalid sort field (' . $prefix . $v . ')');
-                    }
-
-                    if (!in_array($field_exp[0], $this->allowed_fields_read)) {
-                        throw new InvalidRequestException('Unable to list resource: Invalid sort field (' . $prefix . $v . ')');
-                    }
-
-                    $field_exp_count = count($field_exp);
-
-                    if ($field_exp_count == 2) {
-
-                        $rel_model = $this->getRelatedModel($this->related_fields[$field_exp[0]]);
-
-                        if (!in_array($field_exp[1], $rel_model->allowed_fields_read)) {
-                            throw new InvalidRequestException('Unable to list resource: Invalid sort field (' . $prefix . $v . ')');
-                        }
-
-                        $rel_alias = $this->getOrCreateJoinAlias($this, $this->getTableName(), $field_exp[0]);
-                        $resolved_fields[] = $prefix . $rel_alias . '.' . $field_exp[1];
-
-                    } else if ($field_exp_count > 2) {
-
-                        // Handle nested sort > 1 level deep
-
-                        $nested_field = $this->createNestedFilterJoins($field_exp, $this, $this->getTableName());
-
-                        if ($nested_field !== null) {
-                            $resolved_fields[] = $prefix . $nested_field;
-                        } else {
-                            throw new InvalidRequestException('Unable to list resource: Invalid sort field (' . $prefix . $v . ')');
-                        }
-
-                    } else {
-                        throw new InvalidRequestException('Unable to list resource: Invalid sort field (' . $prefix . $v . ')');
-                    }
+                    // Handle related sort up to max_related_depth
+                    $resolved_fields[] = $prefix . $this->resolveRelatedField($v, 'sort');
 
                 } else {
 
@@ -1045,7 +1054,7 @@ abstract class ResourceModel extends OrmModel
      * Add GROUP BY to list query.
      *
      * @param Query $query
-     * @param array $fields
+     * @param array<mixed> $fields
      * @return void
      * @throws InvalidRequestException
      */
@@ -1055,6 +1064,10 @@ abstract class ResourceModel extends OrmModel
         if (!empty($fields)) {
 
             foreach ($fields as $v) {
+
+                if (!is_string($v)) {
+                    throw new InvalidRequestException('Unable to list resource: Invalid group field format');
+                }
 
                 if (!in_array($v, $this->allowed_fields_read)) {
                     throw new InvalidRequestException('Unable to list resource: Invalid group field (' . $v . ')');
@@ -1161,58 +1174,46 @@ abstract class ResourceModel extends OrmModel
     }
 
     /**
-     * Ensure cursor field is removed if not requested.
+     * Is the cursor field returned by the requested fields?
      *
-     * @param ResourceModel $model
-     * @param QueryParserInterface $parser
-     * @param array $resource
-     * @return array
+     * If $fields is empty (no fields were requested),
+     * all readable fields are returned (see getListFields).
+     *
+     * @param array<mixed> $fields
+     * @return bool
      */
-    private function removeListFields(ResourceModel $model, QueryParserInterface $parser, array $resource): array
+    private function isCursorFieldRequested(array $fields): bool
     {
 
-        if ($model::class !== $this::class) { // Ignore related fields
-            return $resource;
-        }
-
-        $fields = $parser->getFields();
-
-        /*
-         * If $fields is empty (no fields were requested),
-         * all readable fields are returned (see getListFields).
-         * Do not remove the cursor field.
-         */
-
         if (empty($fields)) {
-            return $resource;
+            return true;
         }
 
         foreach ($fields as $field) {
-            if ($field == $this->cursor_field || str_starts_with($field, '*')) {
-                return $resource;
+            if ($field == $this->cursor_field || (is_string($field) && str_starts_with($field, '*'))) {
+                return true;
             }
         }
 
-        return Arr::except($resource, $this->cursor_field);
+        return false;
 
     }
 
     /**
      * Functions to perform after a resources is listed.
      *
-     * - Remove cursor field if not requested
+     * - Convert binary UUID fields to UUID strings
      * - Convert JSON fields to dot notation
+     * - Process related fields with the related model
+     * - Filter through the onRead method of the model the resource belongs to
      *
      * @param ResourceModel $model
-     * @param QueryParserInterface $parser
-     * @param array $resource
-     * @return array
+     * @param array<mixed> $resource
+     * @return array<mixed>
      * @throws UnexpectedException
      */
-    private function postListFunctions(ResourceModel $model, QueryParserInterface $parser, array $resource): array
+    private function postListFunctions(ResourceModel $model, array $resource): array
     {
-
-        $resource = $this->removeListFields($model, $parser, $resource);
 
         // Convert binary UUID fields to UUID strings
 
@@ -1242,20 +1243,19 @@ abstract class ResourceModel extends OrmModel
                 && isset($model->related_fields[$col])
                 && isset($this->resource_instances[$model->related_fields[$col]])) {
 
-                /** @var ResourceModel $rel_model */
                 $rel_model = $this->resource_instances[$model->related_fields[$col]];
-
-                $value = $rel_model->onRead($value);
 
                 // Keep checking levels until no more related resources exist
 
-                $resource[$col] = $this->postListFunctions($rel_model, $parser, $value);
+                $resource[$col] = $this->postListFunctions($rel_model, $value);
 
             }
 
         }
 
-        return $this->onRead($resource);
+        // Filter through the onRead method of the model the resource belongs to
+
+        return $model->onRead($resource);
 
     }
 
@@ -1264,7 +1264,7 @@ abstract class ResourceModel extends OrmModel
      * If no fields are specified, all readable fields will be returned.
      *
      * @param QueryParserInterface $parser
-     * @return array
+     * @return array<mixed>
      */
     private function getListFields(QueryParserInterface $parser): array
     {
@@ -1275,10 +1275,8 @@ abstract class ResourceModel extends OrmModel
             return $this->allowed_fields_read;
         }
 
-        foreach ($fields as $field) {
-            if ($field == $this->cursor_field || str_starts_with($field, '*')) {
-                return $fields;
-            }
+        if ($this->isCursorFieldRequested($fields)) {
+            return $fields;
         }
 
         return array_merge($fields, [$this->cursor_field]);
@@ -1325,15 +1323,68 @@ abstract class ResourceModel extends OrmModel
     protected function doComplete(string $function): void
     {
         if ($this->has_begun == $function) {
+            $this->doReset($function);
+            $this->onComplete($function);
+        }
+    }
 
-            if (in_array(SoftDeletes::class, Helpers::classUses($this))) {
-                /** @var SoftDeletes $this */
+    /**
+     * Called when any actionable method exits, including when an exception is thrown.
+     * Resets the state set by doBegin without calling onComplete.
+     * Has no effect if doComplete was already called.
+     *
+     * Protected visibility for use in traits.
+     *
+     * @param string $function (Name of function)
+     * @return void
+     */
+    protected function doReset(string $function): void
+    {
+        if ($this->has_begun == $function) {
+
+            if ($this->getSoftDeletes($this) !== null && method_exists($this, 'resetTrashedFilters')) {
                 $this->resetTrashedFilters();
             }
 
             $this->has_begun = '';
-            $this->onComplete($function);
         }
+    }
+
+    /**
+     * Does this model use the SoftDeletes trait?
+     *
+     * @var bool|null
+     */
+    private ?bool $uses_soft_deletes = null;
+
+    /**
+     * Get the soft delete field and trashed filters of a model which uses the SoftDeletes trait.
+     *
+     * @param ResourceModel $model
+     * @return array{field: string, only_trashed: bool, with_trashed: bool}|null (Null if the SoftDeletes trait is not used)
+     */
+    private function getSoftDeletes(ResourceModel $model): ?array
+    {
+
+        if ($model->uses_soft_deletes === null) {
+            $model->uses_soft_deletes = in_array(SoftDeletes::class, Helpers::classUses($model));
+        }
+
+        if ($model->uses_soft_deletes === false
+            || !method_exists($model, 'getDeletedAtField')
+            || !property_exists($model, 'only_trashed')
+            || !property_exists($model, 'with_trashed')) {
+            return null;
+        }
+
+        $field = $model->getDeletedAtField();
+
+        return [
+            'field' => is_string($field) ? $field : '',
+            'only_trashed' => $model->only_trashed === true,
+            'with_trashed' => $model->with_trashed === true
+        ];
+
     }
 
     /*
@@ -1345,8 +1396,8 @@ abstract class ResourceModel extends OrmModel
     /**
      * Convert UUID strings to binary for binary fields in the given array.
      *
-     * @param array $fields
-     * @return array
+     * @param array<mixed> $fields
+     * @return array<mixed>
      */
     private function uuidToBinaryFields(array $fields): array
     {
@@ -1354,7 +1405,7 @@ abstract class ResourceModel extends OrmModel
         foreach ($this->binary_fields as $field) {
 
             if (isset($fields[$field]) && is_string($fields[$field])) {
-                $fields[$field] = Str::uuidToBin($fields[$field]);
+                $fields[$field] = $this->uuidToBinary($fields[$field]);
             }
 
         }
@@ -1366,8 +1417,8 @@ abstract class ResourceModel extends OrmModel
     /**
      * Convert binary strings to UUID for binary fields in the given array.
      *
-     * @param array $fields
-     * @return array
+     * @param array<mixed> $fields
+     * @return array<mixed>
      */
     private function binaryToUuidFields(array $fields): array
     {
@@ -1393,9 +1444,46 @@ abstract class ResourceModel extends OrmModel
     protected function primaryKeyToBinary(mixed $primary_key_id): mixed
     {
         if (in_array($this->primary_key, $this->binary_fields) && is_string($primary_key_id)) {
-            return Str::uuidToBin($primary_key_id);
+            return $this->uuidToBinary($primary_key_id);
         }
         return $primary_key_id;
+    }
+
+    /**
+     * Convert a binary primary key value to UUID if the primary key is a binary field.
+     *
+     * Protected visibility for use in traits.
+     *
+     * @param mixed $primary_key_id
+     * @return mixed
+     */
+    protected function primaryKeyFromBinary(mixed $primary_key_id): mixed
+    {
+        if (in_array($this->primary_key, $this->binary_fields) && is_string($primary_key_id)) {
+            return Str::binToUuid($primary_key_id);
+        }
+        return $primary_key_id;
+    }
+
+    /**
+     * Convert UUID to 16 byte binary string.
+     *
+     * Returns an empty string without emitting a PHP warning if the UUID is not hexadecimal.
+     *
+     * @param string $uuid
+     * @return string
+     */
+    private function uuidToBinary(string $uuid): string
+    {
+
+        $hex = str_replace('-', '', $uuid);
+
+        if ($hex === '' || strlen($hex) % 2 !== 0 || !ctype_xdigit($hex)) {
+            return '';
+        }
+
+        return Str::uuidToBin($uuid);
+
     }
 
     /*
@@ -1407,8 +1495,8 @@ abstract class ResourceModel extends OrmModel
     /**
      * Filter fields before creating resource.
      *
-     * @param array $fields
-     * @return array
+     * @param array<string, mixed> $fields
+     * @return array<string, mixed>
      */
     protected function onCreating(array $fields): array
     {
@@ -1440,8 +1528,11 @@ abstract class ResourceModel extends OrmModel
     /**
      * Filter fields after a resource is read.
      *
-     * @param array $fields
-     * @return array
+     * When listing resources, related fields are filtered through the onRead method of the related model,
+     * before the resource they belong to.
+     *
+     * @param array<mixed> $fields
+     * @return array<mixed>
      */
     protected function onRead(array $fields): array
     {
@@ -1452,9 +1543,8 @@ abstract class ResourceModel extends OrmModel
      * Filter fields before updating resource.
      *
      * @param OrmResource $existing
-     * @param array $fields (Fields to update)
-     * @return array
-     * @noinspection PhpUnusedParameterInspection
+     * @param array<string, mixed> $fields (Fields to update)
+     * @return array<string, mixed>
      */
     protected function onUpdating(OrmResource $existing, array $fields): array
     {
@@ -1466,7 +1556,7 @@ abstract class ResourceModel extends OrmModel
      *
      * @param OrmResource $resource (Newly updated resource)
      * @param OrmResource $previous (Previously existing resource)
-     * @param array $fields (Updated fields)
+     * @param array<string, mixed> $fields (Updated fields)
      * @return void
      */
     protected function onUpdated(OrmResource $resource, OrmResource $previous, array $fields): void
@@ -1477,8 +1567,8 @@ abstract class ResourceModel extends OrmModel
     /**
      * Filter fields before writing to resource (creating and updating).
      *
-     * @param array $fields
-     * @return array
+     * @param array<string, mixed> $fields
+     * @return array<string, mixed>
      */
     protected function onWriting(array $fields): array
     {
@@ -1536,6 +1626,8 @@ abstract class ResourceModel extends OrmModel
      * Functions executed inside another are ignored.
      * The name of the function is passed as a parameter.
      *
+     * This method is not called if the function throws an exception.
+     *
      * @param string $function (Function which completed)
      * @return void
      */
@@ -1557,7 +1649,7 @@ abstract class ResourceModel extends OrmModel
     /**
      * Get fields which are required when creating resource.
      *
-     * @return array
+     * @return array<string>
      */
     public function getRequiredFields(): array
     {
@@ -1567,7 +1659,7 @@ abstract class ResourceModel extends OrmModel
     /**
      * Get rules for any fields which can be written to the resource.
      *
-     * @return array
+     * @return array<string, mixed>
      */
     public function getAllowedFieldsWrite(): array
     {
@@ -1577,7 +1669,7 @@ abstract class ResourceModel extends OrmModel
     /**
      * Get fields which can be read from the resource.
      *
-     * @return array
+     * @return array<string>
      */
     public function getAllowedFieldsRead(): array
     {
@@ -1597,51 +1689,56 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        $query = $this->newQuery();
-        $query->table($this->table_name)->select($this->primary_key);
+        try {
 
-        // Trait: SoftDeletes
+            $query = $this->newQuery();
+            $query->table($this->table_name)->select($this->primary_key);
 
-        if (in_array(SoftDeletes::class, Helpers::classUses($this))) {
+            // Trait: SoftDeletes
 
-            /** @var SoftDeletes $this */
-            $deleted_at_field = $this->getDeletedAtField();
+            $soft_deletes = $this->getSoftDeletes($this);
 
-            if ($this->only_trashed === true) {
+            if ($soft_deletes !== null) {
 
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
-                } catch (QueryException) {
-                    throw new UnexpectedException('Unable to get count: Error building query');
+                $deleted_at_field = $soft_deletes['field'];
+
+                if ($soft_deletes['only_trashed'] === true) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
+                    } catch (QueryException) {
+                        throw new UnexpectedException('Unable to get count: Error building query');
+                    }
+
+                } else if ($soft_deletes['with_trashed'] === false) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
+                    } catch (QueryException) {
+                        throw new UnexpectedException('Unable to get count: Error building query');
+                    }
+
                 }
 
             }
 
-            if ($this->with_trashed === false) {
+            $query = $this->onReading($query);
 
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
-                } catch (QueryException) {
-                    throw new UnexpectedException('Unable to get count: Error building query');
-                }
+            /*
+             * Query
+             */
 
-            }
+            $start_time = microtime(true);
+            $count = $query->aggregate($query::AGGREGATE_COUNT);
+            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
+            $this->doComplete(__FUNCTION__);
+
+            return (int)$count;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $query = $this->onReading($query);
-
-        /*
-         * Query
-         */
-
-        $start_time = microtime(true);
-        $count = $query->aggregate($query::AGGREGATE_COUNT);
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
-
-        $this->doComplete(__FUNCTION__);
-
-        return (int)$count;
 
     }
 
@@ -1659,71 +1756,76 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        // Convert primary key to binary if it's a binary field
-
-        $primary_key_id = $this->primaryKeyToBinary($primary_key_id);
-
-        $query = $this->newQuery();
-
         try {
 
-            $query->table($this->table_name)
-                ->select($this->primary_key)
-                ->where($this->getPrimaryKey(), $query::OPERATOR_EQUALS, $primary_key_id);
+            // Convert primary key to binary if it's a binary field
 
-        } catch (QueryException) {
-            throw new UnexpectedException('Unable to query exists: Error building query');
-        }
+            $primary_key_id = $this->primaryKeyToBinary($primary_key_id);
 
-        // Trait: SoftDeletes
+            $query = $this->newQuery();
 
-        if (in_array(SoftDeletes::class, Helpers::classUses($this))) {
+            try {
 
-            /** @var SoftDeletes $this */
-            $deleted_at_field = $this->getDeletedAtField();
+                $query->table($this->table_name)
+                    ->select($this->primary_key)
+                    ->where($this->getPrimaryKey(), $query::OPERATOR_EQUALS, $primary_key_id);
 
-            if ($this->only_trashed === true) {
+            } catch (QueryException) {
+                throw new UnexpectedException('Unable to query exists: Error building query');
+            }
 
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
-                } catch (QueryException) {
-                    throw new UnexpectedException('Unable to query exists: Error building query');
+            // Trait: SoftDeletes
+
+            $soft_deletes = $this->getSoftDeletes($this);
+
+            if ($soft_deletes !== null) {
+
+                $deleted_at_field = $soft_deletes['field'];
+
+                if ($soft_deletes['only_trashed'] === true) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
+                    } catch (QueryException) {
+                        throw new UnexpectedException('Unable to query exists: Error building query');
+                    }
+
+                } else if ($soft_deletes['with_trashed'] === false) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
+                    } catch (QueryException) {
+                        throw new UnexpectedException('Unable to query exists: Error building query');
+                    }
+
                 }
 
             }
 
-            if ($this->with_trashed === false) {
+            $query = $this->onReading($query);
 
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
-                } catch (QueryException) {
-                    throw new UnexpectedException('Unable to query exists: Error building query');
-                }
+            /*
+             * Query
+             */
 
-            }
+            $start_time = microtime(true);
+            $count = $query->aggregate($query::AGGREGATE_COUNT);
+            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
+            $this->doComplete(__FUNCTION__);
+
+            return $count > 0;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $query = $this->onReading($query);
-
-        /*
-         * Query
-         */
-
-        $start_time = microtime(true);
-        $count = $query->aggregate($query::AGGREGATE_COUNT);
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
-
-        $this->doComplete(__FUNCTION__);
-
-        return $count > 0;
 
     }
 
     /**
      * Create new resource.
      *
-     * @param array $fields
+     * @param array<string, mixed> $fields
      * @return OrmResource
      * @throws AlreadyExistsException
      * @throws DoesNotExistException
@@ -1735,79 +1837,83 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        // Required fields
+        try {
 
-        foreach ($this->required_fields as $field) {
-            if (!isset($fields[$field])) {
-                throw new InvalidFieldException('Unable to create resource: Required field (' . $field . ') does not exist');
+            // Required fields
+
+            foreach ($this->required_fields as $field) {
+                if (!isset($fields[$field])) {
+                    throw new InvalidFieldException('Unable to create resource: Required field (' . $field . ') does not exist');
+                }
             }
-        }
 
-        // Allowed fields/validation
+            // Allowed fields/validation
 
-        $this->validateAllowedFieldsWrite($fields, __FUNCTION__);
+            $this->validateAllowedFieldsWrite($fields, __FUNCTION__);
 
-        // Related fields
+            // Related fields
 
-        $this->checkRelatedFieldsExist($fields, __FUNCTION__);
+            $this->checkRelatedFieldsExist($fields, __FUNCTION__);
 
-        // Unique fields
+            // Unique fields
 
-        if ($this->is_upsert === false) {
+            if ($this->is_upsert === false) {
 
-            // Only check uniqueness if the field is not null
+                // Only check uniqueness if the field is not null
 
-            foreach ($this->unique_fields as $field) {
+                foreach ($this->unique_fields as $field) {
 
-                if (is_string($field)) {
+                    if (is_string($field)) {
 
-                    if (Arr::get($fields, $field) !== null) {
-
-                        // Convert UUID to binary for binary fields when checking uniqueness
-
-                        $field_value = $fields[$field];
-
-                        if (in_array($field, $this->binary_fields) && is_string($field_value)) {
-                            $field_value = Str::uuidToBin($field_value);
-                        }
-
-                        if ($this->ormService->db->exists($this->table_name, [
-                            $field => $field_value
-                        ])) {
-                            throw new AlreadyExistsException('Unable to create resource: Unique field (' . $field . ') already exists');
-                        }
-
-                    }
-
-                } else if (is_array($field)) {
-
-                    if (count(Arr::only($fields, $field)) == count($field)) { // If all unique fields exist
-
-                        $is_null = false;
-
-                        foreach ($field as $f) {
-                            if (Arr::get($fields, $f) === null) {
-                                $is_null = true;
-                                break;
-                            }
-                        }
-
-                        if ($is_null === false) {
+                        if (Arr::get($fields, $field) !== null) {
 
                             // Convert UUID to binary for binary fields when checking uniqueness
 
-                            $unique_check_fields = Arr::only($fields, $field);
+                            $field_value = $fields[$field];
 
-                            foreach ($unique_check_fields as $k => $v) {
-
-                                if (in_array($k, $this->binary_fields) && is_string($v)) {
-                                    $unique_check_fields[$k] = Str::uuidToBin($v);
-                                }
-
+                            if (in_array($field, $this->binary_fields) && is_string($field_value)) {
+                                $field_value = $this->uuidToBinary($field_value);
                             }
 
-                            if ($this->ormService->db->exists($this->table_name, $unique_check_fields)) {
-                                throw new AlreadyExistsException('Unable to create resource: Unique fields (' . implode(', ', $field) . ') already exists');
+                            if ($this->ormService->db->exists($this->table_name, [
+                                $field => $field_value
+                            ])) {
+                                throw new AlreadyExistsException('Unable to create resource: Unique field (' . $field . ') already exists');
+                            }
+
+                        }
+
+                    } else {
+
+                        if (count(Arr::only($fields, $field)) == count($field)) { // If all unique fields exist
+
+                            $is_null = false;
+
+                            foreach ($field as $f) {
+                                if (Arr::get($fields, $f) === null) {
+                                    $is_null = true;
+                                    break;
+                                }
+                            }
+
+                            if ($is_null === false) {
+
+                                // Convert UUID to binary for binary fields when checking uniqueness
+
+                                $unique_check_fields = Arr::only($fields, $field);
+
+                                foreach ($unique_check_fields as $k => $v) {
+
+                                    if (in_array($k, $this->binary_fields) && is_string($v)) {
+                                        $unique_check_fields[$k] = $this->uuidToBinary($v);
+                                    }
+
+                                }
+
+                                if ($this->ormService->db->exists($this->table_name, $unique_check_fields)) {
+                                    throw new AlreadyExistsException('Unable to create resource: Unique fields (' . implode(', ', $field) . ') already exists');
+                                }
+
                             }
 
                         }
@@ -1818,52 +1924,54 @@ abstract class ResourceModel extends OrmModel
 
             }
 
+            $fields = $this->onWriting($this->onCreating($fields));
+
+            // Save original primary key before converting to binary (for find())
+
+            $original_pk = $fields[$this->primary_key] ?? null;
+
+            // Convert UUID fields to binary before inserting
+
+            $fields = $this->uuidToBinaryFields($fields);
+
+            // Create
+
+            if ($this->is_upsert === false) {
+                $create = $this->ormService->db->insert($this->table_name, $fields, false);
+            } else {
+                $create = $this->ormService->db->insert($this->table_name, $fields); // Overwrite
+            }
+
+            if (!$create) {
+                throw new UnexpectedException('Unable to create resource');
+            }
+
+            // Use original (non-binary) primary key for find()
+
+            $pk = $original_pk ?? $this->ormService->db->lastInsertId();
+
+            $resource = $this->find($pk);
+
+            $this->onCreated($resource);
+            $this->onWritten($resource);
+
+            $this->ormService->events->doEvent('orm.resource.created', $resource);
+
+            $this->doComplete(__FUNCTION__);
+
+            return $resource;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $fields = $this->onWriting($this->onCreating($fields));
-
-        // Save original primary key before converting to binary (for find())
-
-        $original_pk = $fields[$this->primary_key] ?? null;
-
-        // Convert UUID fields to binary before inserting
-
-        $fields = $this->uuidToBinaryFields($fields);
-
-        // Create
-
-        if ($this->is_upsert === false) {
-            $create = $this->ormService->db->insert($this->table_name, $fields, false);
-        } else {
-            $create = $this->ormService->db->insert($this->table_name, $fields); // Overwrite
-        }
-
-        if (!$create) {
-            throw new UnexpectedException('Unable to create resource');
-        }
-
-        // Use original (non-binary) primary key for find()
-
-        $pk = $original_pk ?? $this->ormService->db->lastInsertId();
-
-        $resource = $this->find($pk);
-
-        $this->onCreated($resource);
-        $this->onWritten($resource);
-
-        $this->ormService->events->doEvent('orm.resource.created', $resource);
-
-        $this->doComplete(__FUNCTION__);
-
-        return $resource;
 
     }
 
     /**
      * Iterate fields to apply query filter to all values.
      *
-     * @param array $fields
-     * @return array
+     * @param array<mixed> $fields
+     * @return array<mixed>
      */
     private function applyQueryFilter(array $fields): array
     {
@@ -1899,139 +2007,183 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        $query = $this->newQuery();
-        $query->table($this->table_name);
+        try {
 
-        /*
-         * Fields
-         */
+            /*
+             * Reset (in case a previous list was not completed)
+             */
 
-        $this->selectListFields($query, $this, $this->getListFields($parser));
+            $this->resetListState();
 
-        /*
-         * Filter
-         */
+            $query = $this->newQuery();
+            $query->table($this->table_name);
 
-        /*
-         * Cannot convert the fields to dot notation, since a field may have a dot in the name
-         * when referencing a related field.
-         *
-         * Using applyQueryFilter to keep iterating the array until the value is reached.
-         */
+            /*
+             * Fields
+             */
 
-        $fields = $this->applyQueryFilter($parser->getFilter());
+            $this->selectListFields($query, $this, $this->getListFields($parser));
 
-        $this->filterListFields($query, Arr::undot($fields), $query::CONDITION_AND);
+            /*
+             * Filter
+             */
 
-        /*
-         * Sort
-         */
+            /*
+             * Cannot convert the fields to dot notation, since a field may have a dot in the name
+             * when referencing a related field.
+             *
+             * Using applyQueryFilter to keep iterating the array until the value is reached.
+             */
 
-        $this->sortListFields($query, $parser->getSort());
+            $fields = $this->applyQueryFilter($parser->getFilter());
 
-        $joins = $this->list_joins;
+            $this->filterListFields($query, $fields, $query::CONDITION_AND);
 
-        foreach ($joins as $table => $cols) {
-            foreach ($cols as $col1 => $col2) {
-                $query->leftJoin($table, $col1, $col2);
-            }
-        }
+            /*
+             * Sort
+             */
 
-        /*
-         * Trait: SoftDeletes
-         */
+            $this->sortListFields($query, $parser->getSort());
 
-        if (in_array(SoftDeletes::class, Helpers::classUses($this))) {
+            $joins = $this->list_joins;
 
-            /** @var SoftDeletes $this */
-            $deleted_at_field = $this->getDeletedAtField();
-
-            if ($this->only_trashed === true) {
-
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
-                } catch (QueryException) {
-                    throw new InvalidRequestException('Unable to list resource: Invalid filter for only trashed soft delete field (' . $deleted_at_field . ')');
+            foreach ($joins as $table => $cols) {
+                foreach ($cols as $col1 => $col2) {
+                    $query->leftJoin($table, $col1, $col2);
                 }
-
-            } else if ($this->with_trashed === false) {
-
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
-                } catch (QueryException) {
-                    throw new InvalidRequestException('Unable to list resource: Invalid filter for soft delete field (' . $deleted_at_field . ')');
-                }
-
             }
 
+            /*
+             * Trait: SoftDeletes
+             */
+
+            $soft_deletes = $this->getSoftDeletes($this);
+
+            if ($soft_deletes !== null) {
+
+                $deleted_at_field = $soft_deletes['field'];
+
+                if ($soft_deletes['only_trashed'] === true) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
+                    } catch (QueryException) {
+                        throw new InvalidRequestException('Unable to list resource: Invalid filter for only trashed soft delete field (' . $deleted_at_field . ')');
+                    }
+
+                } else if ($soft_deletes['with_trashed'] === false) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
+                    } catch (QueryException) {
+                        throw new InvalidRequestException('Unable to list resource: Invalid filter for soft delete field (' . $deleted_at_field . ')');
+                    }
+
+                }
+
+            }
+
+            /*
+             * Search (case-insensitive)
+             */
+
+            $this->searchListFields($query, $parser->getSearch());
+
+            /*
+             * Group
+             */
+
+            $this->groupListFields($query, $parser->getGroup());
+
+            /*
+             * Limit
+             */
+
+            if ($list_all === false) {
+                $limit = $this->limitList($query, $parser->getLimit());
+            } else {
+                $limit = null;
+            }
+
+            /*
+             * Pagination
+             */
+
+            $this->paginateList($query, $parser, $limit);
+
+            $query = $this->onReading($query);
+
+            /*
+             * Reset
+             */
+
+            $this->resetListState();
+
+            /*
+             * Query
+             */
+
+            $start_time = microtime(true);
+            $get = $query->get();
+            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+
+            /*
+             * Cursors use the unmodified database values,
+             * since the cursor field may be removed or altered by postListFunctions.
+             */
+
+            $cursors = [
+                'first' => null,
+                'last' => null
+            ];
+
+            if (!empty($get)) {
+                $cursors['first'] = $get[array_key_first($get)][$this->cursor_field] ?? null;
+                $cursors['last'] = $get[array_key_last($get)][$this->cursor_field] ?? null;
+            }
+
+            /*
+             * Response
+             */
+
+            $remove_cursor = !$this->isCursorFieldRequested($parser->getFields());
+
+            foreach ($get as $k => $v) {
+
+                /*
+                 * Undot related fields (convert to array), keeping the column order.
+                 * Related fields are prefixed with column names.
+                 */
+
+                $row = [];
+
+                foreach ((array)$v as $col => $value) {
+
+                    if (is_string($col) && str_contains($col, '.')) {
+                        Arr::set($row, $col, $value);
+                    } else {
+                        $row[$col] = $value;
+                    }
+
+                }
+
+                // Remove cursor field if not requested
+
+                if ($remove_cursor) {
+                    unset($row[$this->cursor_field]);
+                }
+
+                $get[$k] = $this->postListFunctions($this, $row);
+
+            }
+
+            $this->doComplete(__FUNCTION__);
+
+            return new OrmCollection($this, $query, $parser, $get, $this->cursor_field, $limit, $cursors);
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        /*
-         * Search (case-insensitive)
-         */
-
-        $this->searchListFields($query, $parser->getSearch());
-
-        /*
-         * Group
-         */
-
-        $this->groupListFields($query, $parser->getGroup());
-
-        /*
-         * Limit
-         */
-
-        if ($list_all === false) {
-            $limit = $this->limitList($query, $parser->getLimit());
-        } else {
-            $limit = null;
-        }
-
-        /*
-         * Pagination
-         */
-
-        $this->paginateList($query, $parser, $limit);
-
-        $query = $this->onReading($query);
-
-        /*
-         * Reset
-         */
-
-        $this->list_joins = [];
-        $this->joined_tables = [];
-        $this->join_count = 0;
-        $this->soft_deleted_models = [];
-        $this->condition_opened = false;
-
-        /*
-         * Query
-         */
-
-        $start_time = microtime(true);
-        $get = $query->get();
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
-
-        /*
-         * Undot all values (convert related fields to array)
-         * Related fields are prefixed with column names.
-         */
-
-        $get = Arr::undot(Arr::dot($get));
-
-        /*
-         * Response
-         */
-
-        foreach ($get as $k => $v) {
-            $get[$k] = $this->postListFunctions($this, $parser, $v);
-        }
-
-        $this->doComplete(__FUNCTION__);
-
-        return new OrmCollection($this, $query, $parser, $get, $this->cursor_field, $limit);
 
     }
 
@@ -2039,8 +2191,8 @@ abstract class ResourceModel extends OrmModel
      * Get entire resource.
      *
      * @param mixed $primary_key_id
-     * @param array $fields (Fields to read, or empty for all readable)
-     * @return array
+     * @param array<mixed> $fields (Fields to read, or empty for all readable)
+     * @return array<mixed>
      * @throws DoesNotExistException
      * @throws InvalidRequestException
      * @throws UnexpectedException
@@ -2050,87 +2202,100 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        if (empty($fields)) {
-
-            $select = $this->allowed_fields_read;
-
-        } else {
-
-            foreach ($fields as $field) {
-                if (!in_array($field, $this->allowed_fields_read)) {
-                    throw new InvalidRequestException('Unable to read resource: Invalid field (' . $field . ')');
-                }
-            }
-
-            $select = $fields;
-
-        }
-
-        // Convert primary key to binary if it's a binary field
-
-        $primary_key_id = $this->primaryKeyToBinary($primary_key_id);
-
         try {
 
-            $query = $this->newQuery();
-            $query->table($this->table_name)
-                ->select($select)
-                ->where($this->primary_key, Query::OPERATOR_EQUALS, $primary_key_id);
+            if (empty($fields)) {
 
-        } catch (QueryException) {
-            throw new UnexpectedException('Unable to read resource: Error building query');
-        }
+                $select = $this->allowed_fields_read;
 
-        // Trait: SoftDeletes
+            } else {
 
-        if (in_array(SoftDeletes::class, Helpers::classUses($this))) {
+                foreach ($fields as $field) {
 
-            /** @var SoftDeletes $this */
-            $deleted_at_field = $this->getDeletedAtField();
+                    if (!is_string($field)) {
+                        throw new InvalidRequestException('Unable to read resource: Invalid field format');
+                    }
 
-            if ($this->only_trashed === true) {
+                    if (!in_array($field, $this->allowed_fields_read)) {
+                        throw new InvalidRequestException('Unable to read resource: Invalid field (' . $field . ')');
+                    }
 
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
-                } catch (QueryException) {
-                    throw new UnexpectedException('Unable to read resource: Error building query');
                 }
 
-            } else if ($this->with_trashed === false) {
+                $select = $fields;
 
-                try {
-                    $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
-                } catch (QueryException) {
-                    throw new UnexpectedException('Unable to read resource: Error building query');
+            }
+
+            // Convert primary key to binary if it's a binary field
+
+            $primary_key_id = $this->primaryKeyToBinary($primary_key_id);
+
+            try {
+
+                $query = $this->newQuery();
+                $query->table($this->table_name)
+                    ->select($select)
+                    ->where($this->primary_key, Query::OPERATOR_EQUALS, $primary_key_id);
+
+            } catch (QueryException) {
+                throw new UnexpectedException('Unable to read resource: Error building query');
+            }
+
+            // Trait: SoftDeletes
+
+            $soft_deletes = $this->getSoftDeletes($this);
+
+            if ($soft_deletes !== null) {
+
+                $deleted_at_field = $soft_deletes['field'];
+
+                if ($soft_deletes['only_trashed'] === true) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NOT_NULL, true);
+                    } catch (QueryException) {
+                        throw new UnexpectedException('Unable to read resource: Error building query');
+                    }
+
+                } else if ($soft_deletes['with_trashed'] === false) {
+
+                    try {
+                        $query->where($deleted_at_field, $query::OPERATOR_NULL, true);
+                    } catch (QueryException) {
+                        throw new UnexpectedException('Unable to read resource: Error building query');
+                    }
+
                 }
 
             }
 
+            $query = $this->onReading($query);
+
+            /*
+             * Query
+             */
+
+            $start_time = microtime(true);
+            $resource = $query->row();
+            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+
+            if (!is_array($resource) || empty($resource)) {
+                throw new DoesNotExistException('Resource does not exist');
+            }
+
+            // Convert binary UUID fields to UUID strings
+
+            $resource = $this->binaryToUuidFields($resource);
+
+            $resource = $this->onRead($resource);
+
+            $this->doComplete(__FUNCTION__);
+
+            return $resource;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $query = $this->onReading($query);
-
-        /*
-         * Query
-         */
-
-        $start_time = microtime(true);
-        $resource = $query->row();
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
-
-        if (!$resource) {
-            throw new DoesNotExistException('Resource does not exist');
-        }
-
-        // Convert binary UUID fields to UUID strings
-
-        $resource = $this->binaryToUuidFields($resource);
-
-        $resource = $this->onRead($resource);
-
-        $this->doComplete(__FUNCTION__);
-
-        return $resource;
 
     }
 
@@ -2145,16 +2310,24 @@ abstract class ResourceModel extends OrmModel
     public function find(mixed $primary_key_id): OrmResource
     {
         $this->doBegin(__FUNCTION__);
-        $resource = new OrmResource($this, $primary_key_id);
-        $this->doComplete(__FUNCTION__);
-        return $resource;
+
+        try {
+
+            $resource = new OrmResource($this, $primary_key_id);
+            $this->doComplete(__FUNCTION__);
+            return $resource;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
+        }
+
     }
 
     /**
      * Replicate existing resource.
      *
      * @param mixed $primary_key_id (Resource to replicate)
-     * @param array $fields (Overwrite existing field values)
+     * @param array<string, mixed> $fields (Overwrite existing field values)
      * @return OrmResource
      * @throws AlreadyExistsException
      * @throws DoesNotExistException
@@ -2166,23 +2339,29 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        $this->validateAllowedFieldsWrite($fields, __FUNCTION__);
-
-        // Only keep allowed fields to write
-
         try {
-            $existing = Arr::only($this->read($primary_key_id), array_keys($this->allowed_fields_write));
-        } catch (InvalidRequestException) {
-            throw new UnexpectedException('Unable to replicate resource: Error reading existing resource');
+
+            $this->validateAllowedFieldsWrite($fields, __FUNCTION__);
+
+            // Only keep allowed fields to write
+
+            try {
+                $existing = Arr::only($this->read($primary_key_id), array_keys($this->allowed_fields_write));
+            } catch (InvalidRequestException) {
+                throw new UnexpectedException('Unable to replicate resource: Error reading existing resource');
+            }
+
+            // Merge with new field values
+
+            $resource = $this->create(array_merge($existing, $fields));
+
+            $this->doComplete(__FUNCTION__);
+
+            return $resource;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        // Merge with new field values
-
-        $resource = $this->create(array_merge($existing, $fields));
-
-        $this->doComplete(__FUNCTION__);
-
-        return $resource;
 
     }
 
@@ -2190,7 +2369,7 @@ abstract class ResourceModel extends OrmModel
      * Update existing resource.
      *
      * @param mixed $primary_key_id
-     * @param array $fields
+     * @param array<string, mixed> $fields
      * @return OrmResource
      * @throws AlreadyExistsException
      * @throws DoesNotExistException
@@ -2202,108 +2381,112 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        // Check exists
+        try {
 
-        $previous = $this->find($primary_key_id);
+            // Check exists
 
-        // Allowed fields/validation
+            $previous = $this->find($primary_key_id);
 
-        $this->validateAllowedFieldsWrite($fields, __FUNCTION__);
+            // Allowed fields/validation
 
-        // Related fields
+            $this->validateAllowedFieldsWrite($fields, __FUNCTION__);
 
-        $this->checkRelatedFieldsExist($fields, __FUNCTION__);
+            // Related fields
 
-        // Unique fields
+            $this->checkRelatedFieldsExist($fields, __FUNCTION__);
 
-        // Only check uniqueness if the field is not null
+            // Unique fields
 
-        foreach ($this->unique_fields as $field) {
+            // Only check uniqueness if the field is not null
 
-            if (is_string($field)) {
+            foreach ($this->unique_fields as $field) {
 
-                if (Arr::get($fields, $field) !== null) {
+                if (is_string($field)) {
 
-                    // Convert UUID to binary for binary fields when checking uniqueness
+                    if (Arr::get($fields, $field) !== null) {
 
-                    $field_value = $fields[$field];
+                        // Convert UUID to binary for binary fields when checking uniqueness
 
-                    if (in_array($field, $this->binary_fields) && is_string($field_value)) {
-                        $field_value = Str::uuidToBin($field_value);
-                    }
+                        $field_value = $fields[$field];
 
-                    // Convert primary key to binary for binary fields when checking uniqueness
+                        if (in_array($field, $this->binary_fields) && is_string($field_value)) {
+                            $field_value = $this->uuidToBinary($field_value);
+                        }
 
-                    $pk_value = $primary_key_id;
-
-                    if (in_array($this->primary_key, $this->binary_fields) && is_string($pk_value)) {
-                        $pk_value = Str::uuidToBin($pk_value);
-                    }
-
-                    // Where not this ID
-
-                    $count = $this->ormService->db->single("SELECT COUNT(*) FROM $this->table_name WHERE $field = :field AND $this->primary_key != :primaryKey", [
-                        'field' => $field_value,
-                        'primaryKey' => $pk_value
-                    ]);
-
-                    if ($count > 0) {
-                        throw new AlreadyExistsException('Unable to update resource: Unique field (' . $field . ') already exists');
-                    }
-
-                }
-
-            } else if (is_array($field)) {
-
-                if (!empty(Arr::only($fields, $field))) { // If any exist
-
-                    $uniques = Arr::only(array_merge($previous->read(), $fields), $field);
-                    $uniques = array_filter($uniques, fn($value) => !is_null($value)); // Unique fields not null
-
-                    if (count($uniques) == count($field)) { // If non-null values exist for all unique fields
-
-                        // Convert primary key to binary for binary fields
+                        // Convert primary key to binary for binary fields when checking uniqueness
 
                         $pk_value = $primary_key_id;
 
                         if (in_array($this->primary_key, $this->binary_fields) && is_string($pk_value)) {
-                            $pk_value = Str::uuidToBin($pk_value);
+                            $pk_value = $this->uuidToBinary($pk_value);
                         }
 
-                        $query = $this->newQuery();
+                        // Where not this ID
 
-                        try {
-
-                            $query->table($this->table_name)
-                                ->select($this->primary_key)
-                                ->where($this->primary_key, Query::OPERATOR_DOES_NOT_EQUAL, $pk_value);
-
-                            foreach ($uniques as $k => $v) {
-
-                                // Convert UUID to binary for binary fields when checking uniqueness
-
-                                if (in_array($k, $this->binary_fields) && is_string($v)) {
-                                    $v = Str::uuidToBin($v);
-                                }
-
-                                $query->where($k, Query::OPERATOR_EQUALS, $v);
-
-                            }
-
-                        } catch (QueryException) {
-                            throw new UnexpectedException('Unable to update resource: Invalid operator when checking unique fields');
-                        }
-
-                        /*
-                         * Query
-                         */
-
-                        $start_time = microtime(true);
-                        $count = $query->aggregate(Query::AGGREGATE_COUNT);
-                        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+                        $count = $this->ormService->db->single("SELECT COUNT(*) FROM $this->table_name WHERE $field = :field AND $this->primary_key != :primaryKey", [
+                            'field' => $field_value,
+                            'primaryKey' => $pk_value
+                        ]);
 
                         if ($count > 0) {
-                            throw new AlreadyExistsException('Unable to update resource: Unique fields (' . implode(', ', $field) . ') already exists');
+                            throw new AlreadyExistsException('Unable to update resource: Unique field (' . $field . ') already exists');
+                        }
+
+                    }
+
+                } else {
+
+                    if (!empty(Arr::only($fields, $field))) { // If any exist
+
+                        $uniques = Arr::only(array_merge($previous->read(), $fields), $field);
+                        $uniques = array_filter($uniques, fn($value) => !is_null($value)); // Unique fields not null
+
+                        if (count($uniques) == count($field)) { // If non-null values exist for all unique fields
+
+                            // Convert primary key to binary for binary fields
+
+                            $pk_value = $primary_key_id;
+
+                            if (in_array($this->primary_key, $this->binary_fields) && is_string($pk_value)) {
+                                $pk_value = $this->uuidToBinary($pk_value);
+                            }
+
+                            $query = $this->newQuery();
+
+                            try {
+
+                                $query->table($this->table_name)
+                                    ->select($this->primary_key)
+                                    ->where($this->primary_key, Query::OPERATOR_DOES_NOT_EQUAL, $pk_value);
+
+                                foreach ($uniques as $k => $v) {
+
+                                    // Convert UUID to binary for binary fields when checking uniqueness
+
+                                    if (in_array($k, $this->binary_fields) && is_string($v)) {
+                                        $v = $this->uuidToBinary($v);
+                                    }
+
+                                    $query->where($k, Query::OPERATOR_EQUALS, $v);
+
+                                }
+
+                            } catch (QueryException) {
+                                throw new UnexpectedException('Unable to update resource: Invalid operator when checking unique fields');
+                            }
+
+                            /*
+                             * Query
+                             */
+
+                            $start_time = microtime(true);
+                            $count = $query->aggregate(Query::AGGREGATE_COUNT);
+                            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
+
+                            if ($count > 0) {
+                                throw new AlreadyExistsException('Unable to update resource: Unique fields (' . implode(', ', $field) . ') already exists');
+                            }
+
                         }
 
                     }
@@ -2312,34 +2495,32 @@ abstract class ResourceModel extends OrmModel
 
             }
 
+            $fields = $this->onWriting($this->onUpdating($previous, $fields));
+
+            // Convert primary key to binary for binary fields
+
+            $pk_for_update = $this->primaryKeyToBinary($primary_key_id);
+
+            // Update (convert UUID fields to binary before updating)
+
+            $this->ormService->db->update($this->table_name, $this->uuidToBinaryFields($fields), [
+                $this->primary_key => $pk_for_update
+            ]);
+
+            $resource = $this->find($primary_key_id);
+
+            $this->onUpdated($resource, $previous, $fields);
+            $this->onWritten($resource);
+
+            $this->ormService->events->doEvent('orm.resource.updated', $resource, $previous, $fields);
+
+            $this->doComplete(__FUNCTION__);
+
+            return $resource;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $fields = $this->onWriting($this->onUpdating($previous, $fields));
-
-        // Convert UUID fields to binary before updating
-
-        $fields = $this->uuidToBinaryFields($fields);
-
-        // Convert primary key to binary for binary fields
-
-        $pk_for_update = $this->primaryKeyToBinary($primary_key_id);
-
-        // Update
-
-        $this->ormService->db->update($this->table_name, $fields, [
-            $this->primary_key => $pk_for_update
-        ]);
-
-        $resource = $this->find($primary_key_id);
-
-        $this->onUpdated($resource, $previous, $fields);
-        $this->onWritten($resource);
-
-        $this->ormService->events->doEvent('orm.resource.updated', $resource, $previous, $fields);
-
-        $this->doComplete(__FUNCTION__);
-
-        return $resource;
 
     }
 
@@ -2352,7 +2533,7 @@ abstract class ResourceModel extends OrmModel
      * A DoesNotExistException will be thrown if the resource is soft-deleted and the methods
      * withTrashed or onlyTrashed are not used.
      *
-     * @param array $fields
+     * @param array<string, mixed> $fields
      * @return OrmResource
      * @throws DoesNotExistException
      * @throws InvalidFieldException
@@ -2363,19 +2544,26 @@ abstract class ResourceModel extends OrmModel
 
         $this->doBegin(__FUNCTION__);
 
-        $this->is_upsert = true;
-
         try {
-            $resource = $this->create($fields);
-        } catch (AlreadyExistsException) {
-            throw new UnexpectedException('Unexpected error upserting resource');
+
+            $this->is_upsert = true;
+
+            try {
+                $resource = $this->create($fields);
+            } catch (AlreadyExistsException) {
+                throw new UnexpectedException('Unexpected error upserting resource');
+            }
+
+            $this->is_upsert = false;
+
+            $this->doComplete(__FUNCTION__);
+
+            return $resource;
+
+        } finally {
+            $this->is_upsert = false;
+            $this->doReset(__FUNCTION__);
         }
-
-        $this->is_upsert = false;
-
-        $this->doComplete(__FUNCTION__);
-
-        return $resource;
 
     }
 
@@ -2394,61 +2582,72 @@ abstract class ResourceModel extends OrmModel
         $this->doBegin(__FUNCTION__);
 
         try {
-            $resource = $this->find($primary_key_id);
-        } catch (DoesNotExistException) {
+
+            try {
+                $resource = $this->find($primary_key_id);
+            } catch (DoesNotExistException) {
+                $this->doComplete(__FUNCTION__);
+                return false;
+            }
+
+            $this->onDeleting($resource);
+
+            // Convert primary key to binary for binary fields
+
+            $pk_for_delete = $this->primaryKeyToBinary($primary_key_id);
+
+            // Trait: SoftDeletes
+
+            $soft_deletes = $this->getSoftDeletes($this);
+
+            if ($soft_deletes !== null) {
+
+                $deleted_at_field = $soft_deletes['field'];
+
+                $deleted_at_value = date('Y-m-d H:i:s');
+
+                /*
+                 * Must bypass the field validations used in the update() method
+                 */
+
+                $updated = $this->ormService->db->update($this->table_name, [
+                    $deleted_at_field => $deleted_at_value
+                ], [
+                    $this->primary_key => $pk_for_delete
+                ]);
+
+                if ($updated) {
+
+                    if (method_exists($this, 'onTrashed')) {
+                        $this->onTrashed($resource);
+                    }
+
+                    $this->ormService->events->doEvent('orm.resource.trashed', $resource);
+                    $this->doComplete(__FUNCTION__);
+                    return true;
+                }
+
+            } else {
+
+                $deleted = $this->ormService->db->delete($this->table_name, [
+                    $this->primary_key => $pk_for_delete
+                ]);
+
+                if ($deleted) { // Ensure deleted from db
+                    $this->onDeleted($resource);
+                    $this->ormService->events->doEvent('orm.resource.deleted', $resource);
+                    $this->doComplete(__FUNCTION__);
+                    return true;
+                }
+
+            }
+
             $this->doComplete(__FUNCTION__);
             return false;
+
+        } finally {
+            $this->doReset(__FUNCTION__);
         }
-
-        $this->onDeleting($resource);
-
-        // Convert primary key to binary for binary fields
-
-        $pk_for_delete = $this->primaryKeyToBinary($primary_key_id);
-
-        // Trait: SoftDeletes
-
-        if (in_array(SoftDeletes::class, Helpers::classUses($this))) {
-
-            /** @var SoftDeletes $this */
-            $deleted_at_field = $this->getDeletedAtField();
-
-            $deleted_at_value = date('Y-m-d H:i:s');
-
-            /*
-             * Must bypass the field validations used in the update() method
-             */
-
-            $updated = $this->ormService->db->update($this->table_name, [
-                $deleted_at_field => $deleted_at_value
-            ], [
-                $this->primary_key => $pk_for_delete
-            ]);
-
-            if ($updated) {
-                $this->onTrashed($resource);
-                $this->ormService->events->doEvent('orm.resource.trashed', $resource);
-                $this->doComplete(__FUNCTION__);
-                return true;
-            }
-
-        } else {
-
-            $deleted = $this->ormService->db->delete($this->table_name, [
-                $this->primary_key => $pk_for_delete
-            ]);
-
-            if ($deleted) { // Ensure deleted from db
-                $this->onDeleted($resource);
-                $this->ormService->events->doEvent('orm.resource.deleted', $resource);
-                $this->doComplete(__FUNCTION__);
-                return true;
-            }
-
-        }
-
-        $this->doComplete(__FUNCTION__);
-        return false;
 
     }
 

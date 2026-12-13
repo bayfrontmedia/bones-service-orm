@@ -11,13 +11,31 @@ use Bayfront\Encryptor\Encryptor;
 use Bayfront\Encryptor\InvalidCipherException;
 use Bayfront\Sanitize\Sanitize;
 use Bayfront\StringHelpers\Str;
-use Bayfront\Validator\Rules\IsJson;
+use Stringable;
 
 /**
  * Cast fields to another type.
  */
 trait Castable
 {
+
+    /**
+     * Cast scalar, null and Stringable values to string.
+     * Other values are cast to an empty string.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    private function castableToString(mixed $value): string
+    {
+
+        if (is_scalar($value) || $value === null || $value instanceof Stringable) {
+            return (string)$value;
+        }
+
+        return '';
+
+    }
 
     /**
      * Cast array to JSON-encoded string.
@@ -28,26 +46,29 @@ trait Castable
     protected function jsonEncode(mixed $value): string
     {
         if (is_array($value)) {
-            return json_encode($value);
+            return (string)json_encode($value);
         }
 
-        return (string)$value;
+        return $this->castableToString($value);
     }
 
     /**
      * Cast JSON-encoded string to array.
      *
      * @param mixed $value
-     * @return array
+     * @return array<mixed>
      */
     protected function jsonDecode(mixed $value): array
     {
-        $json = new IsJson($value);
+        if (is_string($value)) {
 
-        if ($json->isValid()) {
-            $value = json_decode($value, true);
-            ksort($value);
-            return $value;
+            $decoded = json_decode($value, true);
+
+            if (is_array($decoded)) { // Valid JSON array or object
+                ksort($decoded);
+                return $decoded;
+            }
+
         }
 
         return (array)$value;
@@ -62,10 +83,11 @@ trait Castable
     protected function escapeString(mixed $value): string
     {
         if (is_string($value)) {
-            return Sanitize::escape($value);
+            $escaped = Sanitize::escape($value);
+            return is_string($escaped) ? $escaped : $value;
         }
 
-        return (string)$value;
+        return $this->castableToString($value);
     }
 
     /**
@@ -76,7 +98,7 @@ trait Castable
      */
     protected function boolean(mixed $value): bool
     {
-        return Sanitize::cast($value, Sanitize::CAST_BOOL);
+        return Sanitize::cast($value, Sanitize::CAST_BOOL) === true;
     }
 
     /**
@@ -87,7 +109,8 @@ trait Castable
      */
     protected function integer(mixed $value): int
     {
-        return Sanitize::cast($value, Sanitize::CAST_INT);
+        $int = Sanitize::cast($value, Sanitize::CAST_INT);
+        return is_int($int) ? $int : 0;
     }
 
     /**
@@ -117,7 +140,7 @@ trait Castable
             return Str::kebabCase($value, true);
         }
 
-        return (string)$value;
+        return $this->castableToString($value);
     }
 
     /**
@@ -169,7 +192,7 @@ trait Castable
             return date('Y-m-d', $value);
         }
 
-        return (string)$value;
+        return $this->castableToString($value);
     }
 
     /**
@@ -184,7 +207,7 @@ trait Castable
             return date('Y-m-d H:i:s', $value);
         }
 
-        return (string)$value;
+        return $this->castableToString($value);
     }
 
     /**
@@ -202,7 +225,11 @@ trait Castable
             }
         }
 
-        return (int)$value;
+        if (is_scalar($value) || $value === null) {
+            return (int)$value;
+        }
+
+        return 0;
     }
 
     /**
@@ -216,7 +243,7 @@ trait Castable
     protected function encrypt(mixed $value): string
     {
         try {
-            $encryptor = new Encryptor(App::getConfig('app.key', ''));
+            $encryptor = new Encryptor($this->castableToString(App::getConfig('app.key', '')));
             return $encryptor->encrypt($value);
         } catch (EncryptException) {
             throw new InvalidFieldException('Unable to encrypt field');
@@ -229,15 +256,15 @@ trait Castable
      * Cast to decrypted value using the Bones app key.
      *
      * @param mixed $value
-     * @return string
+     * @return mixed
      * @throws InvalidFieldException
      * @throws UnexpectedException
      */
     protected function decrypt(mixed $value): mixed
     {
         try {
-            $encryptor = new Encryptor(App::getConfig('app.key', ''));
-            return $encryptor->decrypt($value);
+            $encryptor = new Encryptor($this->castableToString(App::getConfig('app.key', '')));
+            return $encryptor->decrypt($this->castableToString($value));
         } catch (DecryptException) {
             throw new InvalidFieldException('Unable to decrypt field');
         } catch (InvalidCipherException) {

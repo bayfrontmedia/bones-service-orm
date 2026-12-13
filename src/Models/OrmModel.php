@@ -68,9 +68,9 @@ abstract class OrmModel extends Model
     /**
      * Transform fields according to a defined rule.
      *
-     * @param array $resource (Array potentially containing fields to transform)
-     * @param array $rules (Set of rules as $field => $callable)
-     * @return array (Transformed array)
+     * @param array<string, mixed> $resource (Array potentially containing fields to transform)
+     * @param array<string, mixed> $rules (Set of rules as $field => $callable)
+     * @return array<string, mixed> (Transformed array)
      * @throws UnexpectedException
      */
     protected function transform(array $resource, array $rules): array

@@ -17,18 +17,37 @@ class OrmCollection
     private ResourceModel $resourceModel;
     private Query $query;
     private QueryParserInterface $parser;
+    /** @var array<array<mixed>> */
     private array $collection;
-    private string $cursor_field;
     private ?int $limit;
+    /** @var array<string, mixed> */
+    private array $cursors;
 
-    public function __construct(ResourceModel $resourceModel, Query $query, QueryParserInterface $parser, array $collection, string $cursor_field, int|null $limit)
+    /**
+     * @param ResourceModel $resourceModel
+     * @param Query $query
+     * @param QueryParserInterface $parser
+     * @param array<array<mixed>> $collection
+     * @param string $cursor_field
+     * @param int|null $limit
+     * @param array<string, mixed> $cursors (Unmodified cursor field values as first/last keys. Defaults to the values in the collection)
+     */
+    public function __construct(ResourceModel $resourceModel, Query $query, QueryParserInterface $parser, array $collection, string $cursor_field, int|null $limit, array $cursors = [])
     {
         $this->resourceModel = $resourceModel;
         $this->query = $query;
         $this->parser = $parser;
         $this->collection = $collection;
-        $this->cursor_field = $cursor_field;
         $this->limit = $limit;
+
+        if (empty($cursors) && !empty($collection)) {
+            $cursors = [
+                'first' => $collection[array_key_first($collection)][$cursor_field] ?? null,
+                'last' => $collection[array_key_last($collection)][$cursor_field] ?? null
+            ];
+        }
+
+        $this->cursors = $cursors;
     }
 
     /**
@@ -43,7 +62,7 @@ class OrmCollection
         $start = microtime(true);
         $count = $this->query->aggregate($this->query::AGGREGATE_COUNT);
         $this->resourceModel->ormService->db->setQueryTime($this->resourceModel->ormService->db->getCurrentConnectionName(), microtime(true) - $start);
-        return $count;
+        return (int)$count;
     }
 
     /**
@@ -111,7 +130,7 @@ class OrmCollection
     /**
      * List collection.
      *
-     * @return array
+     * @return array<array<mixed>>
      */
     public function list(): array
     {
@@ -122,7 +141,7 @@ class OrmCollection
      * Read single resource from the collection.
      *
      * @param mixed $primary_key_id
-     * @return array
+     * @return array<mixed>
      * @throws DoesNotExistException
      */
     public function read(mixed $primary_key_id): array
@@ -145,7 +164,7 @@ class OrmCollection
      *
      * This method queries the database.
      *
-     * @return array
+     * @return array<string, mixed>
      * @throws InvalidRequestException
      */
     public function getPagination(): array
@@ -235,12 +254,12 @@ class OrmCollection
 
                 if ($results_current > 0) {
 
-                    if (isset($this->collection[0][$this->cursor_field])) {
-                        $return['cursor']['first'] = base64_encode($this->collection[0][$this->cursor_field]);
+                    if (isset($this->cursors['first']) && is_scalar($this->cursors['first'])) {
+                        $return['cursor']['first'] = base64_encode((string)$this->cursors['first']);
                     }
 
-                    if (isset($this->collection[array_key_last($this->collection)][$this->cursor_field])) {
-                        $return['cursor']['last'] = base64_encode($this->collection[array_key_last($this->collection)][$this->cursor_field]);
+                    if (isset($this->cursors['last']) && is_scalar($this->cursors['last'])) {
+                        $return['cursor']['last'] = base64_encode((string)$this->cursors['last']);
                     }
 
                 }
@@ -258,7 +277,7 @@ class OrmCollection
      *
      * This method queries the database once for each aggregate function.
      *
-     * @return array
+     * @return array<string, array<string, float>>
      * @throws InvalidRequestException
      */
     public function getAggregate(): array
