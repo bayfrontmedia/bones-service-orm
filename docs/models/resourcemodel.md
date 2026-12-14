@@ -42,6 +42,7 @@ Methods include:
 - [getRequiredFields](#getrequiredfields)
 - [getAllowedFieldsWrite](#getallowedfieldswrite)
 - [getAllowedFieldsRead](#getallowedfieldsread)
+- [getRelatedFields](#getrelatedfields)
 - [getCount](#getcount)
 - [exists](#exists)
 - [create](#create)
@@ -430,6 +431,20 @@ Get fields which can be read from the resource.
 
 - (array)
 
+## getRelatedFields
+
+**Description:**
+
+Get related fields and the namespaced class of their related `ResourceModel`.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (array)
+
 ## getCount
 
 **Description:**
@@ -497,6 +512,8 @@ Create new resource.
 
 List resources.
 
+If resources are listed, and results are not grouped, the `orm.resource.read` [event](../events.md) is executed.
+
 **Parameters:**
 
 - [QueryParserInterface](../utilities/queryparserinterface.md)
@@ -519,6 +536,8 @@ Get entire resource.
 
 A [FieldParserInterface](../utilities/fieldparserinterface.md) can be used to identify requested fields.
 
+If successful, the `orm.resource.read` [event](../events.md) is executed.
+
 **Parameters:**
 
 - `$primary_key_id` (mixed)
@@ -539,6 +558,8 @@ A [FieldParserInterface](../utilities/fieldparserinterface.md) can be used to id
 **Description:**
 
 Return `OrmResource` instance for a single resource.
+
+If successful, the `orm.resource.read` [event](../events.md) is executed.
 
 **Parameters:**
 

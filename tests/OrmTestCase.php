@@ -20,6 +20,7 @@ abstract class OrmTestCase extends TestCase
 {
 
     protected OrmService $ormService;
+    protected Hooks $hooks;
 
     protected function setUp(): void
     {
@@ -32,9 +33,9 @@ abstract class OrmTestCase extends TestCase
         $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, meta TEXT NULL, tenant INTEGER NULL, deleted_at TEXT NULL)');
         $pdo->exec('CREATE TABLE items (id BLOB PRIMARY KEY, name TEXT NOT NULL, parent BLOB NULL, created_at TEXT NULL, deleted_at TEXT NULL)');
 
-        $hooks = new Hooks();
+        $this->hooks = new Hooks();
 
-        $this->ormService = new OrmService(new EventService($hooks), new FilterService($hooks), new Db($pdo), [
+        $this->ormService = new OrmService(new EventService($this->hooks), new FilterService($this->hooks), new Db($pdo), [
             'resource' => [
                 'default_limit' => 100,
                 'max_limit' => 500,

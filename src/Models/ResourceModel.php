@@ -642,6 +642,8 @@ abstract class ResourceModel extends OrmModel
 
                         } else {
 
+                            $this->addListField($column, $allowed);
+
                             if ($model::class === $this::class && !is_string($alias)) {
                                 $query->select([$allowed]);
                             } else { // Prefix
@@ -677,6 +679,10 @@ abstract class ResourceModel extends OrmModel
             } else { // This model
 
                 if ($field == '*') {
+
+                    foreach ($model->allowed_fields_read as $allowed) {
+                        $this->addListField($column, $allowed);
+                    }
 
                     if ($model::class === $this::class && !is_string($alias)) { // No prefix needed
                         $query->select($model->allowed_fields_read);
@@ -716,6 +722,8 @@ abstract class ResourceModel extends OrmModel
                         throw new InvalidRequestException('Unable to list resource: Invalid field (' . $field . ')');
                     }
 
+                    $this->addListField($column, $field);
+
                     if ($model::class === $this::class && !is_string($alias)) { // No prefix needed
                         $query->select($field);
                     } else {
@@ -733,6 +741,8 @@ abstract class ResourceModel extends OrmModel
                     }
 
                 } else if (in_array($field, $model->allowed_fields_read)) {
+
+                    $this->addListField($column, $field);
 
                     if ($model::class === $this::class && !is_string($alias)) { // No prefix needed
                         $query->select($field);
@@ -765,6 +775,26 @@ abstract class ResourceModel extends OrmModel
 
     }
 
+    /**
+     * Fields selected by the list() query, using dot notation for related fields
+     * and -> for JSON fields.
+     *
+     * @var array<string>
+     */
+    private array $list_fields = [];
+
+    /**
+     * Add field to the fields selected by the list() query.
+     *
+     * @param string $column (Related column prefix, or empty for this model)
+     * @param string $field
+     * @return void
+     */
+    private function addListField(string $column, string $field): void
+    {
+        $this->list_fields[] = ltrim($column . '.' . $field, '.');
+    }
+
     private bool $condition_opened = false;
 
     /**
@@ -779,6 +809,7 @@ abstract class ResourceModel extends OrmModel
         $this->join_alias_models = [];
         $this->join_count = 0;
         $this->soft_deleted_models = [];
+        $this->list_fields = [];
         $this->condition_opened = false;
     }
 
@@ -1178,28 +1209,55 @@ abstract class ResourceModel extends OrmModel
     }
 
     /**
-     * Is the cursor field returned by the requested fields?
+     * Is a field of this model returned by the requested fields?
      *
      * If $fields is empty (no fields were requested),
      * all readable fields are returned (see getListFields).
      *
-     * @param array<mixed> $fields
+     * @param array<mixed> $fields (Requested fields)
+     * @param string $field
      * @return bool
      */
-    private function isCursorFieldRequested(array $fields): bool
+    private function isListFieldRequested(array $fields, string $field): bool
     {
 
         if (empty($fields)) {
             return true;
         }
 
-        foreach ($fields as $field) {
-            if ($field == $this->cursor_field || (is_string($field) && str_starts_with($field, '*'))) {
+        foreach ($fields as $requested) {
+            if ($requested == $field || (is_string($requested) && str_starts_with($requested, '*'))) {
                 return true;
             }
         }
 
         return false;
+
+    }
+
+    /**
+     * Get fields which are selected when listing resources, but are removed if not requested.
+     *
+     * The cursor field is required for cursor pagination.
+     * The primary key is required for the orm.resource.read event,
+     * and is not added when grouping, since it may not be selectable in a grouped query,
+     * and the event is not executed for grouped results.
+     *
+     * @param QueryParserInterface $parser
+     * @return array<string>
+     */
+    private function getRequiredListFields(QueryParserInterface $parser): array
+    {
+
+        $required = [$this->cursor_field];
+
+        if (empty($parser->getGroup())) {
+            $required[] = $this->primary_key;
+        }
+
+        return array_values(array_unique(array_filter($required, function (string $field) use ($parser): bool {
+            return !$this->isListFieldRequested($parser->getFields(), $field);
+        })));
 
     }
 
@@ -1264,7 +1322,7 @@ abstract class ResourceModel extends OrmModel
     }
 
     /**
-     * Ensure cursor field is always added.
+     * Ensure required fields (see getRequiredListFields) are always added.
      * If no fields are specified, all readable fields will be returned.
      *
      * @param QueryParserInterface $parser
@@ -1279,11 +1337,7 @@ abstract class ResourceModel extends OrmModel
             return $this->allowed_fields_read;
         }
 
-        if ($this->isCursorFieldRequested($fields)) {
-            return $fields;
-        }
-
-        return array_merge($fields, [$this->cursor_field]);
+        return array_merge($fields, $this->getRequiredListFields($parser));
 
     }
 
@@ -1681,6 +1735,16 @@ abstract class ResourceModel extends OrmModel
     }
 
     /**
+     * Get related fields and the namespaced class of their related ResourceModel.
+     *
+     * @return array<string, string>
+     */
+    public function getRelatedFields(): array
+    {
+        return $this->related_fields;
+    }
+
+    /**
      * Get total number of resources.
      *
      * Query is filtered through the onReading method.
@@ -2000,6 +2064,8 @@ abstract class ResourceModel extends OrmModel
     /**
      * List resources.
      *
+     * If resources are listed, and results are not grouped, the orm.resource.read event is executed.
+     *
      * @param QueryParserInterface $parser
      * @param bool $list_all (Override any limits to list all existing)
      * @return OrmCollection
@@ -2117,6 +2183,8 @@ abstract class ResourceModel extends OrmModel
 
             $query = $this->onReading($query);
 
+            $list_fields = $this->list_fields;
+
             /*
              * Reset
              */
@@ -2150,7 +2218,8 @@ abstract class ResourceModel extends OrmModel
              * Response
              */
 
-            $remove_cursor = !$this->isCursorFieldRequested($parser->getFields());
+            $remove_fields = $this->getRequiredListFields($parser);
+            $read_ids = [];
 
             foreach ($get as $k => $v) {
 
@@ -2171,14 +2240,32 @@ abstract class ResourceModel extends OrmModel
 
                 }
 
-                // Remove cursor field if not requested
+                if (array_key_exists($this->primary_key, $row)) {
+                    $read_ids[] = $this->primaryKeyFromBinary($row[$this->primary_key]);
+                }
 
-                if ($remove_cursor) {
-                    unset($row[$this->cursor_field]);
+                // Remove required fields if not requested
+
+                foreach ($remove_fields as $remove_field) {
+                    unset($row[$remove_field]);
                 }
 
                 $get[$k] = $this->postListFunctions($this, $row);
 
+            }
+
+            /*
+             * Only when listed directly, and resources were read.
+             * Grouped results do not represent individual resources.
+             */
+
+            if ($this->has_begun === __FUNCTION__ && !empty($read_ids) && empty($parser->getGroup())) {
+
+                // Queried fields, excluding required fields which were not requested
+
+                $read_fields = array_values(array_unique(array_diff($list_fields, $remove_fields)));
+
+                $this->ormService->events->doEvent('orm.resource.read', $this, $read_ids, $read_fields);
             }
 
             $this->doComplete(__FUNCTION__);
@@ -2193,6 +2280,9 @@ abstract class ResourceModel extends OrmModel
 
     /**
      * Get entire resource.
+     *
+     * If successful, the orm.resource.read event is executed,
+     * unless read by another method of this model.
      *
      * @param mixed $primary_key_id
      * @param array<mixed> $fields (Fields to read, or empty for all readable)
@@ -2229,6 +2319,8 @@ abstract class ResourceModel extends OrmModel
                 $select = $fields;
 
             }
+
+            $read_id = $primary_key_id;
 
             // Convert primary key to binary if it's a binary field
 
@@ -2293,6 +2385,12 @@ abstract class ResourceModel extends OrmModel
 
             $resource = $this->onRead($resource);
 
+            // Only when read directly (including via find), not when read by another method
+
+            if ($this->has_begun === __FUNCTION__ || $this->has_begun === 'find') {
+                $this->ormService->events->doEvent('orm.resource.read', $this, [$read_id], array_values($select));
+            }
+
             $this->doComplete(__FUNCTION__);
 
             return $resource;
@@ -2305,6 +2403,9 @@ abstract class ResourceModel extends OrmModel
 
     /**
      * Return OrmResource instance for a single resource.
+     *
+     * If successful, the orm.resource.read event is executed,
+     * unless called by another method of this model.
      *
      * @param mixed $primary_key_id
      * @return OrmResource

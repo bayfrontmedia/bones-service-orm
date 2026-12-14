@@ -85,6 +85,11 @@ class ResourceModelTest extends OrmTestCase
 
     }
 
+    public function testGetRelatedFields(): void
+    {
+        $this->assertSame(['tenant' => Tenants::class], $this->users->getRelatedFields());
+    }
+
     public function testUniqueFields(): void
     {
 

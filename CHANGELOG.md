@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added PHPUnit tests, PHPStan analysis and a GitHub Actions workflow.
 - Added optional `$cursors` parameter to the `OrmCollection` constructor.
 - Added `doReset` and `primaryKeyFromBinary` methods to `ResourceModel` for use in traits.
+- Added `orm.resource.read` event, executed when resources are read or listed.
+- Added `ResourceModel::getRelatedFields()` method.
 
 ### Changed
 
