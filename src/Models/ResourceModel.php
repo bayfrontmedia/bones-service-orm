@@ -20,7 +20,6 @@ use Bayfront\SimplePdo\Query;
 use Bayfront\StringHelpers\Str;
 use Bayfront\Validator\Validator;
 use Exception;
-use Throwable;
 
 abstract class ResourceModel extends OrmModel
 {
@@ -1428,6 +1427,9 @@ abstract class ResourceModel extends OrmModel
      *
      * Protected visibility for use in traits.
      *
+     * Exceptions thrown by onBegin() are not caught,
+     * and are thrown after the model's state is reset.
+     *
      * @param string $function (Name of function)
      * @return void
      */
@@ -1438,11 +1440,15 @@ abstract class ResourceModel extends OrmModel
             $this->timed_function = $function;
             $this->ormService->startProcessing();
 
+            $began = false;
+
             try {
                 $this->onBegin($function);
-            } catch (Throwable $e) {
-                $this->doReset($function); // Actions call doBegin before their try/finally block
-                throw $e;
+                $began = true;
+            } finally {
+                if ($began === false) { // Actions call doBegin before their try/finally block
+                    $this->doReset($function);
+                }
             }
 
         }
