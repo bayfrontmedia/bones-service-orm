@@ -39,6 +39,8 @@ instead of a `TypeError`.
 - Improved performance of `ResourceModel::list()` by only converting related field columns to arrays,
 and checking whether to remove the cursor field once per list instead of once per resource.
 - Improved performance of `Castable::jsonDecode()` by decoding the JSON string once.
+- Unique fields are checked using a single query in `ResourceModel::create()` and `ResourceModel::update()`,
+instead of one query for each key.
 - Added array value types to docblocks.
 
 ### Fixed

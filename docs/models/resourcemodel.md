@@ -133,7 +133,7 @@ protected array $binary_fields = [
 ## unique_fields
 
 Unique fields whose values are checked on create/update.
-The database is queried once for each key.
+All keys are checked using a single query.
 
 Uniqueness of a single field as a string, or across multiple fields as an array.
 

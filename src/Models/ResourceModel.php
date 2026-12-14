@@ -130,7 +130,7 @@ abstract class ResourceModel extends OrmModel
 
     /**
      * Unique fields whose values are checked on create/update.
-     * The database is queried once for each key.
+     * All keys are checked using a single query.
      *
      * Uniqueness of a single field as a string, or across multiple fields as an array.
      *
@@ -207,6 +207,74 @@ abstract class ResourceModel extends OrmModel
             foreach ($validator->getMessages() as $field => $message) {
                 $message = array_shift($message);
                 throw new InvalidFieldException('Unable to ' . $action . ' resource: ' . $message . ' (' . $field . ')');
+            }
+
+        }
+
+    }
+
+    /**
+     * Check unique field values using a single query,
+     * and throw exception for the first unique field (or fields) whose values already exist.
+     *
+     * @param array<int|string, array<string, mixed>> $checks (Field values to check, keyed by $unique_fields key)
+     * @param mixed $primary_key_id (Primary key of resource to exclude, or null to exclude none)
+     * @param string $action (create or update)
+     * @return void
+     * @throws AlreadyExistsException
+     */
+    private function throwIfUniqueExists(array $checks, mixed $primary_key_id, string $action): void
+    {
+
+        if (empty($checks)) {
+            return;
+        }
+
+        $selects = [];
+        $params = [];
+
+        foreach (array_values($checks) as $i => $values) {
+
+            $where = [];
+
+            foreach ($values as $field => $value) {
+
+                // Convert UUID to binary for binary fields when checking uniqueness
+
+                if (in_array($field, $this->binary_fields) && is_string($value)) {
+                    $value = $this->uuidToBinary($value);
+                }
+
+                $where[] = $field . ' = ?';
+                $params[] = $value;
+
+            }
+
+            // Where not this ID
+
+            if ($primary_key_id !== null) {
+                $where[] = $this->primary_key . ' != ?';
+                $params[] = $this->primaryKeyToBinary($primary_key_id);
+            }
+
+            $selects[] = 'EXISTS(SELECT 1 FROM ' . $this->table_name . ' WHERE ' . implode(' AND ', $where) . ') AS u' . $i;
+
+        }
+
+        $result = $this->ormService->db->row('SELECT ' . implode(', ', $selects), $params);
+
+        foreach (array_keys($checks) as $i => $key) {
+
+            if (is_array($result) && !empty($result['u' . $i])) {
+
+                $field = $this->unique_fields[$key];
+
+                if (is_array($field)) {
+                    throw new AlreadyExistsException('Unable to ' . $action . ' resource: Unique fields (' . implode(', ', $field) . ') already exists');
+                }
+
+                throw new AlreadyExistsException('Unable to ' . $action . ' resource: Unique field (' . $field . ') already exists');
+
             }
 
         }
@@ -1929,66 +1997,29 @@ abstract class ResourceModel extends OrmModel
 
                 // Only check uniqueness if the field is not null
 
-                foreach ($this->unique_fields as $field) {
+                $unique_checks = [];
+
+                foreach ($this->unique_fields as $k => $field) {
 
                     if (is_string($field)) {
 
                         if (Arr::get($fields, $field) !== null) {
-
-                            // Convert UUID to binary for binary fields when checking uniqueness
-
-                            $field_value = $fields[$field];
-
-                            if (in_array($field, $this->binary_fields) && is_string($field_value)) {
-                                $field_value = $this->uuidToBinary($field_value);
-                            }
-
-                            if ($this->ormService->db->exists($this->table_name, [
-                                $field => $field_value
-                            ])) {
-                                throw new AlreadyExistsException('Unable to create resource: Unique field (' . $field . ') already exists');
-                            }
-
+                            $unique_checks[$k] = [$field => $fields[$field]];
                         }
 
-                    } else {
+                    } else if (count(Arr::only($fields, $field)) == count($field)) { // If all unique fields exist
 
-                        if (count(Arr::only($fields, $field)) == count($field)) { // If all unique fields exist
+                        $unique_values = Arr::only($fields, $field);
 
-                            $is_null = false;
-
-                            foreach ($field as $f) {
-                                if (Arr::get($fields, $f) === null) {
-                                    $is_null = true;
-                                    break;
-                                }
-                            }
-
-                            if ($is_null === false) {
-
-                                // Convert UUID to binary for binary fields when checking uniqueness
-
-                                $unique_check_fields = Arr::only($fields, $field);
-
-                                foreach ($unique_check_fields as $k => $v) {
-
-                                    if (in_array($k, $this->binary_fields) && is_string($v)) {
-                                        $unique_check_fields[$k] = $this->uuidToBinary($v);
-                                    }
-
-                                }
-
-                                if ($this->ormService->db->exists($this->table_name, $unique_check_fields)) {
-                                    throw new AlreadyExistsException('Unable to create resource: Unique fields (' . implode(', ', $field) . ') already exists');
-                                }
-
-                            }
-
+                        if (!in_array(null, $unique_values, true)) {
+                            $unique_checks[$k] = $unique_values;
                         }
 
                     }
 
                 }
+
+                $this->throwIfUniqueExists($unique_checks, null, 'create');
 
             }
 
@@ -2504,101 +2535,30 @@ abstract class ResourceModel extends OrmModel
 
             // Only check uniqueness if the field is not null
 
-            foreach ($this->unique_fields as $field) {
+            $unique_checks = [];
+
+            foreach ($this->unique_fields as $k => $field) {
 
                 if (is_string($field)) {
 
                     if (Arr::get($fields, $field) !== null) {
-
-                        // Convert UUID to binary for binary fields when checking uniqueness
-
-                        $field_value = $fields[$field];
-
-                        if (in_array($field, $this->binary_fields) && is_string($field_value)) {
-                            $field_value = $this->uuidToBinary($field_value);
-                        }
-
-                        // Convert primary key to binary for binary fields when checking uniqueness
-
-                        $pk_value = $primary_key_id;
-
-                        if (in_array($this->primary_key, $this->binary_fields) && is_string($pk_value)) {
-                            $pk_value = $this->uuidToBinary($pk_value);
-                        }
-
-                        // Where not this ID
-
-                        $count = $this->ormService->db->single("SELECT COUNT(*) FROM $this->table_name WHERE $field = :field AND $this->primary_key != :primaryKey", [
-                            'field' => $field_value,
-                            'primaryKey' => $pk_value
-                        ]);
-
-                        if ($count > 0) {
-                            throw new AlreadyExistsException('Unable to update resource: Unique field (' . $field . ') already exists');
-                        }
-
+                        $unique_checks[$k] = [$field => $fields[$field]];
                     }
 
-                } else {
+                } else if (!empty(Arr::only($fields, $field))) { // If any exist
 
-                    if (!empty(Arr::only($fields, $field))) { // If any exist
+                    $uniques = Arr::only(array_merge($previous->read(), $fields), $field);
+                    $uniques = array_filter($uniques, fn($value) => !is_null($value)); // Unique fields not null
 
-                        $uniques = Arr::only(array_merge($previous->read(), $fields), $field);
-                        $uniques = array_filter($uniques, fn($value) => !is_null($value)); // Unique fields not null
-
-                        if (count($uniques) == count($field)) { // If non-null values exist for all unique fields
-
-                            // Convert primary key to binary for binary fields
-
-                            $pk_value = $primary_key_id;
-
-                            if (in_array($this->primary_key, $this->binary_fields) && is_string($pk_value)) {
-                                $pk_value = $this->uuidToBinary($pk_value);
-                            }
-
-                            $query = $this->newQuery();
-
-                            try {
-
-                                $query->table($this->table_name)
-                                    ->select($this->primary_key)
-                                    ->where($this->primary_key, Query::OPERATOR_DOES_NOT_EQUAL, $pk_value);
-
-                                foreach ($uniques as $k => $v) {
-
-                                    // Convert UUID to binary for binary fields when checking uniqueness
-
-                                    if (in_array($k, $this->binary_fields) && is_string($v)) {
-                                        $v = $this->uuidToBinary($v);
-                                    }
-
-                                    $query->where($k, Query::OPERATOR_EQUALS, $v);
-
-                                }
-
-                            } catch (QueryException) {
-                                throw new UnexpectedException('Unable to update resource: Invalid operator when checking unique fields');
-                            }
-
-                            /*
-                             * Query
-                             */
-
-                            $start_time = microtime(true);
-                            $count = $query->aggregate(Query::AGGREGATE_COUNT);
-                            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
-
-                            if ($count > 0) {
-                                throw new AlreadyExistsException('Unable to update resource: Unique fields (' . implode(', ', $field) . ') already exists');
-                            }
-
-                        }
-
+                    if (count($uniques) == count($field)) { // If non-null values exist for all unique fields
+                        $unique_checks[$k] = $uniques;
                     }
 
                 }
 
             }
+
+            $this->throwIfUniqueExists($unique_checks, $primary_key_id, 'update');
 
             $fields = $this->onWriting($this->onUpdating($previous, $fields));
 
