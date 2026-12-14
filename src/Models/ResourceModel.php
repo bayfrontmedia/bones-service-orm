@@ -20,6 +20,7 @@ use Bayfront\SimplePdo\Query;
 use Bayfront\StringHelpers\Str;
 use Bayfront\Validator\Validator;
 use Exception;
+use Throwable;
 
 abstract class ResourceModel extends OrmModel
 {
@@ -1434,7 +1435,45 @@ abstract class ResourceModel extends OrmModel
     {
         if ($this->has_begun == '') {
             $this->has_begun = $function;
-            $this->onBegin($function);
+            $this->timed_function = $function;
+            $this->ormService->startProcessing();
+
+            try {
+                $this->onBegin($function);
+            } catch (Throwable $e) {
+                $this->doReset($function); // Actions call doBegin before their try/finally block
+                throw $e;
+            }
+
+        }
+    }
+
+    /**
+     * Function whose processing time is being timed.
+     *
+     * @var string
+     */
+    private string $timed_function = '';
+
+    /**
+     * Is doComplete in progress?
+     *
+     * @var bool
+     */
+    private bool $is_completing = false;
+
+    /**
+     * Stop timing the processing time of a function.
+     * Has no effect if the function is not being timed.
+     *
+     * @param string $function
+     * @return void
+     */
+    private function stopProcessing(string $function): void
+    {
+        if ($this->timed_function === $function) {
+            $this->timed_function = '';
+            $this->ormService->stopProcessing();
         }
     }
 
@@ -1449,8 +1488,17 @@ abstract class ResourceModel extends OrmModel
     protected function doComplete(string $function): void
     {
         if ($this->has_begun == $function) {
-            $this->doReset($function);
-            $this->onComplete($function);
+
+            $this->is_completing = true;
+
+            try {
+                $this->doReset($function);
+                $this->onComplete($function); // Included in processing time
+            } finally {
+                $this->is_completing = false;
+                $this->stopProcessing($function);
+            }
+
         }
     }
 
@@ -1473,6 +1521,12 @@ abstract class ResourceModel extends OrmModel
             }
 
             $this->has_begun = '';
+        }
+
+        // When called by doComplete, timing is stopped after onComplete
+
+        if ($this->is_completing === false) {
+            $this->stopProcessing($function);
         }
     }
 
@@ -1864,9 +1918,7 @@ abstract class ResourceModel extends OrmModel
              * Query
              */
 
-            $start_time = microtime(true);
             $count = $query->aggregate($query::AGGREGATE_COUNT);
-            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
             $this->doComplete(__FUNCTION__);
 
@@ -1944,9 +1996,7 @@ abstract class ResourceModel extends OrmModel
              * Query
              */
 
-            $start_time = microtime(true);
             $count = $query->aggregate($query::AGGREGATE_COUNT);
-            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
             $this->doComplete(__FUNCTION__);
 
@@ -2226,9 +2276,7 @@ abstract class ResourceModel extends OrmModel
              * Query
              */
 
-            $start_time = microtime(true);
             $get = $query->get();
-            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
             /*
              * Cursors use the unmodified database values,
@@ -2402,9 +2450,7 @@ abstract class ResourceModel extends OrmModel
              * Query
              */
 
-            $start_time = microtime(true);
             $resource = $query->row();
-            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
             if (!is_array($resource) || empty($resource)) {
                 throw new DoesNotExistException('Resource does not exist');

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `doReset` and `primaryKeyFromBinary` methods to `ResourceModel` for use in traits.
 - Added `orm.resource.read` event, executed when resources are read or listed.
 - Added `ResourceModel::getRelatedFields()` method.
+- Added `getProcessingTime` method to `OrmService` and `OrmCollection`.
 
 ### Changed
 
@@ -41,6 +42,9 @@ and checking whether to remove the cursor field once per list instead of once pe
 - Improved performance of `Castable::jsonDecode()` by decoding the JSON string once.
 - Unique fields are checked using a single query in `ResourceModel::create()` and `ResourceModel::update()`,
 instead of one query for each key.
+- `OrmModel::newQuery()` returns a `Query` created by `Db::table()`, so the number and duration of its queries
+are recorded by the `Db` instance. Query time no longer includes fetching and formatting results,
+and queries built using `newQuery()` by models are included in the totals.
 - Added array value types to docblocks.
 
 ### Fixed
@@ -66,6 +70,8 @@ for binary fields.
 - Fixed bug where related models were created with the `OrmService` instance in the container instead of the
 `OrmService` instance of the model they are related to.
 - `UnexpectedException` thrown when a related model cannot be created now includes the previous exception.
+- Fixed bug where `ResourceModel` remained in progress if its `onBegin` method threw an exception,
+so `onBegin` and `onComplete` were not called by later methods.
 - Fixed bug in `ResourceModel::list()` where related resources were filtered through the `onRead` method of both
 the related model and the listed model, and a resource could be filtered twice by the same model.
 Each resource is now filtered once by its own model, after its binary UUID fields are converted and its

@@ -237,9 +237,7 @@ trait SoftDeletes
                 throw new UnexpectedException('Unable to purge trashed resources: Invalid query operator');
             }
 
-            $start_time = microtime(true);
             $results = $query->get();
-            $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
             if (!empty($results)) {
                 $results = Arr::pluck($results, $this->primary_key);

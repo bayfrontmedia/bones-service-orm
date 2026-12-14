@@ -16,6 +16,7 @@ Methods include:
 - [getAggregate](#getaggregate)
 - [getTotalQueries](#gettotalqueries)
 - [getQueryTime](#getquerytime)
+- [getProcessingTime](#getprocessingtime)
 
 ## getModel
 
@@ -199,6 +200,8 @@ The returned array will be keyed by column and function. For example:
 
 Get total number of database queries.
 
+This is the total recorded by the `Db` instance for all database connections, not only the queries of this collection.
+
 **Parameters:**
 
 - (none)
@@ -212,6 +215,25 @@ Get total number of database queries.
 **Description:**
 
 Get total time elapsed in seconds for all database queries.
+
+This is the total recorded by the `Db` instance for all database connections, not only the queries of this collection.
+It does not include time spent processing results (see [getProcessingTime](#getprocessingtime)).
+
+**Parameters:**
+
+- `$decimals = 3` (int)
+
+**Returns:**
+
+- (float)
+
+## getProcessingTime
+
+**Description:**
+
+Get total time elapsed in seconds for ORM processing, excluding database queries.
+
+See [OrmService](ormservice.md#getprocessingtime).
 
 **Parameters:**
 

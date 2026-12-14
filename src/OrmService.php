@@ -61,6 +61,80 @@ class OrmService extends Service
 
     }
 
+    /*
+     * |--------------------------------------------------------------------------
+     * | Processing time
+     * |--------------------------------------------------------------------------
+     */
+
+    private int $processing_depth = 0; // Number of actions in progress
+    private float $processing_start = 0; // hrtime (nanoseconds) when the outermost action began
+    private float $processing_query_start = 0; // Db query time (seconds) when the outermost action began
+    private float $processing_time = 0; // Total processing time (seconds)
+
+    /**
+     * Begin timing an action.
+     * Only the outermost action is timed, so nested actions (such as those of related models) are not counted twice.
+     *
+     * Used internally by ResourceModel.
+     *
+     * @return void
+     */
+    public function startProcessing(): void
+    {
+
+        if ($this->processing_depth === 0) {
+            $this->processing_start = (float)hrtime(true);
+            $this->processing_query_start = $this->db->getQueryTime(9);
+        }
+
+        $this->processing_depth++;
+
+    }
+
+    /**
+     * End timing an action.
+     * When the outermost action ends, its duration excluding database query time is added to the processing time.
+     *
+     * Used internally by ResourceModel.
+     *
+     * @return void
+     */
+    public function stopProcessing(): void
+    {
+
+        if ($this->processing_depth === 0) {
+            return;
+        }
+
+        $this->processing_depth--;
+
+        if ($this->processing_depth === 0) {
+
+            $elapsed = ((float)hrtime(true) - $this->processing_start) / 1e9;
+            $query_time = $this->db->getQueryTime(9) - $this->processing_query_start;
+
+            $this->processing_time += max(0, $elapsed - $query_time);
+
+        }
+
+    }
+
+    /**
+     * Get total time elapsed in seconds for ORM processing,
+     * excluding the time of database queries (see Db::getQueryTime).
+     *
+     * This includes building queries and processing their results,
+     * including hooks (such as onRead) and events executed by ResourceModel methods.
+     *
+     * @param int $decimals
+     * @return float
+     */
+    public function getProcessingTime(int $decimals = 3): float
+    {
+        return round($this->processing_time, $decimals);
+    }
+
     /**
      * Get ORM service configuration value in dot notation.
      *

@@ -9,6 +9,7 @@ The `Bayfront\BonesService\Orm\OrmService` class contains the following Bones se
 Methods include:
 
 - [getConfig](#getconfig)
+- [getProcessingTime](#getprocessingtime)
 
 ## getConfig
 
@@ -24,3 +25,24 @@ Get ORM service configuration value in dot notation.
 **Returns:**
 
 - (mixed)
+
+## getProcessingTime
+
+**Description:**
+
+Get total time elapsed in seconds for ORM processing, excluding the time of database queries.
+
+This is the time spent by `ResourceModel` methods (such as `create`, `read`, `list`, `update` and `delete`)
+building queries and processing their results, including hooks (such as `onRead`) and [events](events.md).
+Database query time is available using the `getQueryTime` method of the `Db` instance.
+
+Nested methods (such as when a related model is checked or read) are only counted once.
+Time spent outside of these methods (such as by [OrmCollection](ormcollection.md) methods after a list is returned) is not included.
+
+**Parameters:**
+
+- `$decimals = 3` (int)
+
+**Returns:**
+
+- (float)

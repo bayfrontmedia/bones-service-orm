@@ -41,7 +41,10 @@ Get table name.
 
 **Description:**
 
-Get new [Query](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md) instance.
+Get new [Query](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md) instance
+for the model's table, using the current database connection.
+
+The number and duration of queries it executes are recorded by the `Db` instance.
 
 **Parameters:**
 

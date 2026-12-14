@@ -44,7 +44,10 @@ abstract class OrmModel extends Model
     }
 
     /**
-     * Get new Query instance.
+     * Get new Query instance for the model's table, using the current database connection.
+     *
+     * The duration of each query it executes is recorded by the Db instance,
+     * and included in its getQueryTime and getTotalQueries methods.
      *
      * See: https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md
      *
@@ -52,7 +55,7 @@ abstract class OrmModel extends Model
      */
     public function newQuery(): Query
     {
-        return new Query($this->ormService->db->getCurrentConnection());
+        return $this->ormService->db->table($this->table_name);
     }
 
     /**

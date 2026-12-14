@@ -59,9 +59,7 @@ class OrmCollection
      */
     private function getAggregateCount(): int
     {
-        $start = microtime(true);
         $count = $this->query->aggregate($this->query::AGGREGATE_COUNT);
-        $this->resourceModel->ormService->db->setQueryTime($this->resourceModel->ormService->db->getCurrentConnectionName(), microtime(true) - $start);
         return (int)$count;
     }
 
@@ -312,10 +310,8 @@ class OrmCollection
                     throw new InvalidRequestException('Unable to list resource: Invalid aggregate column');
                 }
 
-                $start_time = microtime(true);
                 $column = $col === '*' ? '*' : $this->resourceModel->getTableName() . '.' . $col; // Support joins
                 $return[$col][$fx] = $this->query->aggregate($fx, $column);
-                $this->resourceModel->ormService->db->setQueryTime($this->resourceModel->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
             }
 
@@ -344,6 +340,17 @@ class OrmCollection
     public function getQueryTime(int $decimals = 3): float
     {
         return $this->resourceModel->ormService->db->getQueryTime($decimals);
+    }
+
+    /**
+     * Get total time elapsed in seconds for ORM processing, excluding database queries.
+     *
+     * @param int $decimals
+     * @return float
+     */
+    public function getProcessingTime(int $decimals = 3): float
+    {
+        return $this->resourceModel->ormService->getProcessingTime($decimals);
     }
 
 }
