@@ -59,6 +59,9 @@ for binary fields.
 - Fixed PHP warning when converting an invalid UUID to binary.
 - Fixed `TypeError` in `Castable::jsonDecode()` with valid JSON which is not an array or object.
 - Fixed `OrmService` exception message and previous exception.
+- Fixed bug where related models were created with the `OrmService` instance in the container instead of the
+`OrmService` instance of the model they are related to.
+- `UnexpectedException` thrown when a related model cannot be created now includes the previous exception.
 - Fixed bug in `ResourceModel::list()` where related resources were filtered through the `onRead` method of both
 the related model and the listed model, and a resource could be filtered twice by the same model.
 Each resource is now filtered once by its own model, after its binary UUID fields are converted and its

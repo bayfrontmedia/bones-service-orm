@@ -327,11 +327,15 @@ abstract class ResourceModel extends OrmModel
 
             try {
 
-                /** @var ResourceModel $rel_model */
-                $rel_model = App::make($namespaced_class);
+                // Related models share the same OrmService instance
 
-            } catch (Exception) {
-                throw new UnexpectedException('Unable to get related model: Unable to create class (' . $namespaced_class . ')');
+                /** @var ResourceModel $rel_model */
+                $rel_model = App::make($namespaced_class, [
+                    'ormService' => $this->ormService
+                ]);
+
+            } catch (Exception $e) {
+                throw new UnexpectedException('Unable to get related model: Unable to create class (' . $namespaced_class . ')', 0, $e);
             }
 
             $this->resource_instances[$namespaced_class] = $rel_model;
