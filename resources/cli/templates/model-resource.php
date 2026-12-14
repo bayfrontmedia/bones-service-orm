@@ -36,7 +36,7 @@ class _model_name_ extends ResourceModel
 
     /**
      * Primary key field.
-     * This field must be readable.
+     * This field is always readable, and is added to $allowed_fields_read if not defined.
      *
      * @var string
      */
@@ -44,7 +44,7 @@ class _model_name_ extends ResourceModel
 
     /**
      * Unique, sequential field to use for cursor-based pagination.
-     * This field must be readable.
+     * This field is always readable, and is added to $allowed_fields_read if not defined.
      *
      * @var string
      */
@@ -82,6 +82,8 @@ class _model_name_ extends ResourceModel
      * These fields will be converted from UUID to binary when writing,
      * and from binary to UUID when reading.
      *
+     * Binary fields are excluded from search queries as they cannot be searched using LIKE.
+     *
      * @var array
      */
     protected array $binary_fields = [];
@@ -91,6 +93,8 @@ class _model_name_ extends ResourceModel
      * All keys are checked using a single query.
      *
      * Uniqueness of a single field as a string, or across multiple fields as an array.
+     *
+     * *NOTE:** `null` values are always allowed.
      *
      * @var array
      */
@@ -106,7 +110,7 @@ class _model_name_ extends ResourceModel
     ];
 
     /**
-     * Fields which are searched. These fields must be readable.
+     * Fields which are searched. These fields are always readable, and are added to $allowed_fields_read if not defined.
      * For best performance, all searchable fields should be indexed.
      *
      * When empty, all readable fields will be used.
@@ -180,6 +184,8 @@ class _model_name_ extends ResourceModel
 
     /**
      * Filter fields after a resource is read.
+     *
+     * When listing resources, related fields are filtered through the onRead method of the related model.
      *
      * @param array $fields
      * @return array
@@ -275,6 +281,8 @@ class _model_name_ extends ResourceModel
      * Called after any actionable ResourceModel function is executed.
      * Functions executed inside another are ignored.
      * The name of the function is passed as a parameter.
+     *
+     * This method is not called if the function throws an exception.
      *
      * @param string $function (Function which completed)
      * @return void

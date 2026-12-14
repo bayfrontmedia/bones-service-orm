@@ -1708,8 +1708,7 @@ abstract class ResourceModel extends OrmModel
     /**
      * Filter fields after a resource is read.
      *
-     * When listing resources, related fields are filtered through the onRead method of the related model,
-     * before the resource they belong to.
+     * When listing resources, related fields are filtered through the onRead method of the related model.
      *
      * @param array<mixed> $fields
      * @return array<mixed>

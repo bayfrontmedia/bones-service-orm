@@ -49,7 +49,8 @@ class MakeOrmModel extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
 
-        $name = ucfirst($input->getArgument('name'));
+        $name_arg = $input->getArgument('name');
+        $name = ucfirst(is_string($name_arg) ? $name_arg : '');
 
         $util_name = 'ORM model (' . $name . ')';
 
@@ -57,7 +58,8 @@ class MakeOrmModel extends Command
 
         try {
 
-            $type = strtolower((string)$input->getOption('type'));
+            $type_opt = $input->getOption('type');
+            $type = strtolower(is_string($type_opt) ? $type_opt : '');
 
             $base_path = dirname(__FILE__, 3) . '/resources';
 
@@ -67,12 +69,15 @@ class MakeOrmModel extends Command
                 $src_file = $base_path . '/cli/templates/model-orm.php';
             }
 
-            $dest_file = App::basePath('/' . strtolower(rtrim(App::getConfig('app.namespace'), '\\')) . '/Models/' . $name . '.php');
+            $namespace_config = App::getConfig('app.namespace');
+            $namespace = rtrim(is_string($namespace_config) ? $namespace_config : '', '\\');
+
+            $dest_file = App::basePath('/' . strtolower($namespace) . '/Models/' . $name . '.php');
 
             ConsoleUtilities::copyFile($src_file, $dest_file);
 
             ConsoleUtilities::replaceFileContents($dest_file, [
-                '_namespace_' => rtrim(App::getConfig('app.namespace'), '\\'),
+                '_namespace_' => $namespace,
                 '_model_name_' => $name,
                 '_bones_version_' => App::getBonesVersion()
             ]);
