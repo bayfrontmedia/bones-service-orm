@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
-## [1.8.0] - 2026.12.13
+## [1.8.0] - 2026.12.19
 
 ### Added
 
@@ -42,8 +42,9 @@ and checking whether to remove the cursor field once per list instead of once pe
 - Improved performance of `Castable::jsonDecode()` by decoding the JSON string once.
 - Unique fields are checked using a single query in `ResourceModel::create()` and `ResourceModel::update()`,
 instead of one query for each key.
-- `OrmModel::newQuery()` returns a `Query` created by `Db::table()`, so the number and duration of its queries
-are recorded by the `Db` instance. Query time no longer includes fetching and formatting results,
+- `OrmModel::newQuery()` returns a `Query` created by `Db::table()` (with no table defined, as before),
+so the number and duration of its queries are recorded by the `Db` instance.
+Query time no longer includes fetching and formatting results,
 and queries built using `newQuery()` by models are included in the totals.
 - Added array value types to docblocks.
 

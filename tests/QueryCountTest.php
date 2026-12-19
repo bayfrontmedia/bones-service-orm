@@ -2,11 +2,13 @@
 
 namespace Bayfront\BonesService\Orm\Tests;
 
+use Bayfront\BonesService\Orm\Models\OrmModel;
 use Bayfront\BonesService\Orm\Tests\Fixtures\CountingStatement;
 use Bayfront\BonesService\Orm\Tests\Fixtures\Items;
 use Bayfront\BonesService\Orm\Tests\Fixtures\Tenants;
 use Bayfront\BonesService\Orm\Tests\Fixtures\Users;
 use Bayfront\BonesService\Orm\Utilities\Parsers\QueryParser;
+use Bayfront\SimplePdo\Query;
 use Closure;
 use PDO;
 
@@ -75,7 +77,25 @@ class QueryCountTest extends OrmTestCase
         // Queries built using newQuery are recorded without calling setQueryTime
 
         $this->assertQueries(1, fn() => $this->users->newQuery()->table('users')->select(['id'])->get());
-        $this->assertQueries(1, fn() => $this->users->newQuery()->aggregate('COUNT'));
+        $this->assertQueries(1, fn() => $this->users->newQuery()->table('users')->aggregate('COUNT'));
+
+    }
+
+    public function testNewQueryWithoutTableName(): void
+    {
+
+        // A table is not required to be defined by the model, including in strict mode
+
+        $model = new class($this->ormService) extends OrmModel {
+        };
+
+        Query::setStrictDefault(true);
+
+        try {
+            $this->assertQueries(1, fn() => $model->newQuery()->table('users')->select(['id'])->get());
+        } finally {
+            Query::setStrictDefault(false);
+        }
 
     }
 

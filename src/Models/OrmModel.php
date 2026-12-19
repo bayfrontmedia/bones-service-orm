@@ -44,7 +44,7 @@ abstract class OrmModel extends Model
     }
 
     /**
-     * Get new Query instance for the model's table, using the current database connection.
+     * Get new Query instance, using the current database connection.
      *
      * The duration of each query it executes is recorded by the Db instance,
      * and included in its getQueryTime and getTotalQueries methods.
@@ -55,7 +55,15 @@ abstract class OrmModel extends Model
      */
     public function newQuery(): Query
     {
-        return $this->ormService->db->table($this->table_name);
+
+        /*
+         * Db::table() records the queries.
+         * Reset so no table is defined, and the table name is not validated,
+         * since a table is not required to be defined by the model.
+         */
+
+        return $this->ormService->db->table($this->table_name)->reset();
+
     }
 
     /**

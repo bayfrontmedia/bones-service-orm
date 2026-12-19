@@ -536,7 +536,8 @@ Get entire resource.
 
 A [FieldParserInterface](../utilities/fieldparserinterface.md) can be used to identify requested fields.
 
-If successful, the `orm.resource.read` [event](../events.md) is executed.
+If successful, the `orm.resource.read` [event](../events.md) is executed,
+unless read by another method of this model.
 
 **Parameters:**
 
@@ -559,7 +560,8 @@ If successful, the `orm.resource.read` [event](../events.md) is executed.
 
 Return `OrmResource` instance for a single resource.
 
-If successful, the `orm.resource.read` [event](../events.md) is executed.
+If successful, the `orm.resource.read` [event](../events.md) is executed,
+unless called by another method of this model.
 
 **Parameters:**
 

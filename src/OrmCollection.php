@@ -324,6 +324,9 @@ class OrmCollection
     /**
      * Get total number of database queries.
      *
+     * This is the total recorded by the Db instance for all database connections,
+     * not only the queries of this collection.
+     *
      * @return int
      */
     public function getTotalQueries(): int
@@ -333,6 +336,10 @@ class OrmCollection
 
     /**
      * Get total time elapsed in seconds for all database queries.
+     *
+     * This is the total recorded by the Db instance for all database connections,
+     * not only the queries of this collection.
+     * It does not include time spent processing results (see getProcessingTime).
      *
      * @param int $decimals
      * @return float
