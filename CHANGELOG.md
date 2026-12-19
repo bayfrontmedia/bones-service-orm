@@ -80,6 +80,16 @@ related resources are processed. Models whose `onRead` method relied on also rec
 should be reviewed.
 - Fixed bug in `ResourceModel::list()` where the cursor field was removed from related resources of the same model.
 
+### Security
+
+- Values supplied by the request are always bound as parameters, including filter values, the search,
+cursors and the primary key used by `ResourceModel::read()`, `find()` and `exists()`.
+Previously, when Simple PDO strict mode was not enabled, a value which looked like a MySQL function
+(such as `ROUND(column)`) was added to the query as-is. This allowed columns which are not readable to be
+compared, and a resource to be read without its primary key. These values are now compared as text.
+Use the [dynamic variables](docs/utilities/queryparserinterface.md#getfilter) of the `orm.query.filter` filter
+for dates and times.
+
 ## [1.7.1] - 2026.11.26
 
 ### Fixed

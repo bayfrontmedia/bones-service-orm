@@ -644,6 +644,47 @@ abstract class ResourceModel extends OrmModel
     }
 
     /**
+     * Add a WHERE/OR WHERE condition whose value may be supplied by the request.
+     *
+     * Strict mode is enabled while the condition is added, so the value is always bound as a parameter,
+     * even if it looks like a MySQL function (which would otherwise be added to the query as-is).
+     * Parameters are bound at execution using the query's own mode, so this does not change how they are bound.
+     *
+     * Strict mode also requires a valid column name,
+     * so columns which are not a valid identifier (or table.column) are added as before.
+     *
+     * @param Query $query
+     * @param string $condition (AND or OR)
+     * @param string $column
+     * @param string $operator
+     * @param mixed $value
+     * @return void
+     * @throws QueryException
+     */
+    private function whereValue(Query $query, string $condition, string $column, string $operator, mixed $value): void
+    {
+
+        $strict = $query->isStrict();
+
+        if (preg_match('/^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)?$/', $column) === 1) {
+            $query->strict();
+        }
+
+        try {
+
+            if ($condition == $query::CONDITION_OR) {
+                $query->orWhere($column, $operator, $value);
+            } else {
+                $query->where($column, $operator, $value);
+            }
+
+        } finally {
+            $query->strict($strict);
+        }
+
+    }
+
+    /**
      * Is field a binary field?
      * Related fields must be resolved to their joined alias (alias.column).
      *
@@ -939,11 +980,7 @@ abstract class ResourceModel extends OrmModel
 
                         try {
 
-                            if (strtoupper(ltrim($condition, '_')) == $query::CONDITION_OR) {
-                                $query->orWhere($field, $operator, $value);
-                            } else {
-                                $query->where($field, $operator, $value);
-                            }
+                            $this->whereValue($query, strtoupper(ltrim($condition, '_')), $field, $operator, $value);
 
                         } catch (QueryException) {
                             throw new InvalidRequestException('Unable to list resource: Invalid filter definition for field (' . $field . ')');
@@ -998,11 +1035,7 @@ abstract class ResourceModel extends OrmModel
 
                                     try {
 
-                                        if (strtoupper(ltrim($field, '_')) == $query::CONDITION_OR) {
-                                            $query->orWhere($resolved_col, $operator, $v);
-                                        } else {
-                                            $query->where($resolved_col, $operator, $v);
-                                        }
+                                        $this->whereValue($query, strtoupper(ltrim($field, '_')), $resolved_col, $operator, $v);
 
                                     } catch (QueryException) {
                                         throw new InvalidRequestException('Unable to list resource: Invalid filter definition for field (' . $field . ')');
@@ -1081,9 +1114,13 @@ abstract class ResourceModel extends OrmModel
 
                     /*
                      * Allow case-insensitive search of JSON fields
+                     *
+                     * The search is wrapped in % so it is always bound as a parameter,
+                     * and never added to the query as a MySQL function.
+                     * This does not change the results, as %% matches the same as %.
                      */
 
-                    $query->orWhere('LOWER(' . $field . ')', $query::OPERATOR_HAS_INSENSITIVE, strtolower($search));
+                    $query->orWhere('LOWER(' . $field . ')', $query::OPERATOR_HAS_INSENSITIVE, '%' . strtolower($search) . '%');
 
                 } catch (QueryException) {
                     throw new UnexpectedException('Unable to list resource: Invalid search operator');
@@ -1257,7 +1294,7 @@ abstract class ResourceModel extends OrmModel
             $value = $this->decodeCursor($parser->getBeforeCursor(), $parser::PAGINATION_BEFORE);
 
             try {
-                $query->where($this->cursor_field, $query::OPERATOR_LESS_THAN, $value);
+                $this->whereValue($query, $query::CONDITION_AND, $this->cursor_field, $query::OPERATOR_LESS_THAN, $value);
             } catch (QueryException) { // Only thrown when an invalid operator is used
                 throw new UnexpectedException('Unable to list resource: Error applying ' . $parser::PAGINATION_BEFORE . ' cursor');
             }
@@ -1267,7 +1304,7 @@ abstract class ResourceModel extends OrmModel
             $value = $this->decodeCursor($parser->getAfterCursor(), $parser::PAGINATION_AFTER);
 
             try {
-                $query->where($this->cursor_field, $query::OPERATOR_GREATER_THAN, $value);
+                $this->whereValue($query, $query::CONDITION_AND, $this->cursor_field, $query::OPERATOR_GREATER_THAN, $value);
             } catch (QueryException) { // Only thrown when an invalid operator is used
                 throw new UnexpectedException('Unable to list resource: Error applying ' . $parser::PAGINATION_AFTER . ' cursor');
             }
@@ -1961,8 +1998,9 @@ abstract class ResourceModel extends OrmModel
             try {
 
                 $query->table($this->table_name)
-                    ->select($this->primary_key)
-                    ->where($this->getPrimaryKey(), $query::OPERATOR_EQUALS, $primary_key_id);
+                    ->select($this->primary_key);
+
+                $this->whereValue($query, $query::CONDITION_AND, $this->primary_key, $query::OPERATOR_EQUALS, $primary_key_id);
 
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to query exists: Error building query');
@@ -2415,8 +2453,9 @@ abstract class ResourceModel extends OrmModel
 
                 $query = $this->newQuery();
                 $query->table($this->table_name)
-                    ->select($select)
-                    ->where($this->primary_key, Query::OPERATOR_EQUALS, $primary_key_id);
+                    ->select($select);
+
+                $this->whereValue($query, $query::CONDITION_AND, $this->primary_key, $query::OPERATOR_EQUALS, $primary_key_id);
 
             } catch (QueryException) {
                 throw new UnexpectedException('Unable to read resource: Error building query');
