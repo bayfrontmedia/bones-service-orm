@@ -1600,10 +1600,8 @@ abstract class ResourceModel extends OrmModel
             return null;
         }
 
-        $field = $model->getDeletedAtField();
-
         return [
-            'field' => is_string($field) ? $field : '',
+            'field' => $model->getDeletedAtField(),
             'only_trashed' => $model->only_trashed === true,
             'with_trashed' => $model->with_trashed === true
         ];
@@ -2529,10 +2527,13 @@ abstract class ResourceModel extends OrmModel
      * If successful, the orm.resource.read event is executed,
      * unless called by another method of this model.
      *
+     * Exceptions are thrown by the OrmResource constructor.
+     *
      * @param mixed $primary_key_id
      * @return OrmResource
      * @throws DoesNotExistException
      * @throws UnexpectedException
+     * @noinspection PhpDocRedundantThrowsInspection
      */
     public function find(mixed $primary_key_id): OrmResource
     {
