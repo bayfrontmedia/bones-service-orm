@@ -14,6 +14,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [1.8.0] - 2026.12.19
+
+### Added
+
+- Added PHPUnit tests, PHPStan analysis and a GitHub Actions workflow.
+- Added optional `$cursors` parameter to the `OrmCollection` constructor.
+- Added `doReset` and `primaryKeyFromBinary` methods to `ResourceModel` for use in traits.
+- Added `orm.resource.read` event, executed when resources are read or listed.
+- Added `ResourceModel::getRelatedFields()` method.
+- Added `getProcessingTime` method to `OrmService` and `OrmCollection`.
+
+### Changed
+
+- Updated minimum PHP version to `8.2` and updated dependencies.
+- Pagination constants are defined in `QueryParserInterface` instead of `QueryParser`,
+so they exist for any `QueryParserInterface` implementation.
+- Related filter and sort fields are resolved by the same method, and are limited to `max_related_depth`.
+- Invalid field, sort, group and filter group formats in `ResourceModel::list()` and `ResourceModel::read()`,
+and invalid `before`, `after`, `limit` and `page` values in `QueryParser`, throw an `InvalidRequestException`
+instead of a `TypeError`.
+- Cursors are strictly base64-decoded, so an invalid cursor throws an `InvalidRequestException`.
+- Cursors are created from the unmodified database value of the cursor field.
+- Results of the `SoftDeletes` trait check are cached per model.
+- Improved performance of `ResourceModel::list()` by only converting related field columns to arrays,
+and checking whether to remove the cursor field once per list instead of once per resource.
+- Improved performance of `Castable::jsonDecode()` by decoding the JSON string once.
+- Unique fields are checked using a single query in `ResourceModel::create()` and `ResourceModel::update()`,
+instead of one query for each key.
+- `OrmModel::newQuery()` returns a `Query` created by `Db::table()` (with no table defined, as before),
+so the number and duration of its queries are recorded by the `Db` instance.
+Query time no longer includes fetching and formatting results,
+and queries built using `newQuery()` by models are included in the totals.
+- Added array value types to docblocks.
+
+### Fixed
+
+- Fixed bug in `ResourceModel::list()` which allowed possible SQL injection with user-supplied JSON field names.
+- Fixed bug where a failed `ResourceModel::upsert()` caused subsequent `create()` calls on the same instance
+to skip unique field checks and overwrite existing resources.
+- Fixed bug where `withTrashed()`, `onlyTrashed()` and the `onBegin`/`onComplete` state were not reset when an
+exception was thrown.
+- Fixed bug where the state used to build a `list()` query was not reset when an exception was thrown.
+- Fixed bug where `getCount()` and `exists()` always returned `0`/`false` when using `onlyTrashed()`.
+- Fixed bug where cursor pagination returned `null` cursors when the cursor field was not requested,
+and did not work with binary cursor fields.
+- Fixed bug in `HasNullableJsonField::updateNullableJsonField()` which removed existing values when updating
+with an empty array, and returned an empty array instead of `null` when all keys were removed.
+- Fixed bug in `SoftDeletes::purgeTrashed()` and `Prunable::prune()` with binary primary keys.
+- Fixed bug where `onUpdated()` and the `orm.resource.updated` event received binary instead of UUID values
+for binary fields.
+- Fixed bug where filters on binary fields of related models were not converted to binary.
+- Fixed PHP warning when converting an invalid UUID to binary.
+- Fixed `TypeError` in `Castable::jsonDecode()` with valid JSON which is not an array or object.
+- Fixed `OrmService` exception message and previous exception.
+- Fixed bug where related models were created with the `OrmService` instance in the container instead of the
+`OrmService` instance of the model they are related to.
+- `UnexpectedException` thrown when a related model cannot be created now includes the previous exception.
+- Fixed bug where `ResourceModel` remained in progress if its `onBegin` method threw an exception,
+so `onBegin` and `onComplete` were not called by later methods.
+- Fixed bug in `ResourceModel::list()` where related resources were filtered through the `onRead` method of both
+the related model and the listed model, and a resource could be filtered twice by the same model.
+Each resource is now filtered once by its own model, after its binary UUID fields are converted and its
+related resources are processed. Models whose `onRead` method relied on also receiving related resources
+should be reviewed.
+- Fixed bug in `ResourceModel::list()` where the cursor field was removed from related resources of the same model.
+
+### Security
+
+- Values supplied by the request are always bound as parameters, including filter values, the search,
+cursors and the primary key used by `ResourceModel::read()`, `find()` and `exists()`.
+Previously, when Simple PDO strict mode was not enabled, a value which looked like a MySQL function
+(such as `ROUND(column)`) was added to the query as-is. This allowed columns which are not readable to be
+compared, and a resource to be read without its primary key. These values are now compared as text.
+Use the [dynamic variables](docs/utilities/queryparserinterface.md#getfilter) of the `orm.query.filter` filter
+for dates and times.
+
 ## [1.7.1] - 2026.11.26
 
 ### Fixed

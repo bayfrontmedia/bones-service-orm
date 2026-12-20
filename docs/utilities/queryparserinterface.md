@@ -59,6 +59,7 @@ The necessary `JOIN` aliases are automatically created when filtering by related
 
 See [where](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#where) and [startGroup](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md#startgroup).
 
+Filter values are always bound as parameters, and are never added to the query as MySQL functions.
 In addition to hard-coded values, the ORM service supports the following dynamic variables via the [orm.query.filter](../filters.md):
 
 - `$TIME(<adjustment>)`: The current timestamp plus/minus a given interval.

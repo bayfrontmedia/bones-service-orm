@@ -57,6 +57,10 @@ models with [SoftDeletes](softdeletes.md) trait will be soft-deleted.
 
 - (void)
 
+**Throws:**
+
+- `Bayfront\BonesService\Orm\Exceptions\UnexpectedException`
+
 ## pruneQuietly
 
 **Description:**
@@ -73,3 +77,7 @@ so the `orm.resource.deleted` [event](../events.md) is not executed.
 **Returns:**
 
 - (void)
+
+**Throws:**
+
+- `Bayfront\BonesService\Orm\Exceptions\UnexpectedException`

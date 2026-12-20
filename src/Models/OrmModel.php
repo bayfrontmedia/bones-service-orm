@@ -44,7 +44,10 @@ abstract class OrmModel extends Model
     }
 
     /**
-     * Get new Query instance.
+     * Get new Query instance, using the current database connection.
+     *
+     * The duration of each query it executes is recorded by the Db instance,
+     * and included in its getQueryTime and getTotalQueries methods.
      *
      * See: https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md
      *
@@ -52,7 +55,15 @@ abstract class OrmModel extends Model
      */
     public function newQuery(): Query
     {
-        return new Query($this->ormService->db->getCurrentConnection());
+
+        /*
+         * Db::table() records the queries.
+         * Reset so no table is defined, and the table name is not validated,
+         * since a table is not required to be defined by the model.
+         */
+
+        return $this->ormService->db->table($this->table_name)->reset();
+
     }
 
     /**
@@ -68,9 +79,9 @@ abstract class OrmModel extends Model
     /**
      * Transform fields according to a defined rule.
      *
-     * @param array $resource (Array potentially containing fields to transform)
-     * @param array $rules (Set of rules as $field => $callable)
-     * @return array (Transformed array)
+     * @param array<string, mixed> $resource (Array potentially containing fields to transform)
+     * @param array<string, mixed> $rules (Set of rules as $field => $callable)
+     * @return array<string, mixed> (Transformed array)
      * @throws UnexpectedException
      */
     protected function transform(array $resource, array $rules): array

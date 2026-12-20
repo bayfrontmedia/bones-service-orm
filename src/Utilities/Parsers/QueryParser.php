@@ -1,4 +1,4 @@
-<?php
+<?php /** @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection */
 
 namespace Bayfront\BonesService\Orm\Utilities\Parsers;
 
@@ -12,10 +12,13 @@ use Bayfront\BonesService\Orm\Interfaces\QueryParserInterface;
 class QueryParser implements QueryParserInterface
 {
 
+    /**
+     * @var array<mixed>
+     */
     private array $query;
 
     /**
-     * @param array $query (Array representing the $_GET superglobal variable)
+     * @param array<mixed> $query (Array representing the $_GET superglobal variable)
      * @throws InvalidRequestException
      */
     public function __construct(array $query)
@@ -23,14 +26,6 @@ class QueryParser implements QueryParserInterface
         $this->query = $query;
         $this->validateQuery();
     }
-
-    /*
-     * Valid pagination methods
-     */
-    public const PAGINATION_PAGE = 'page';
-    public const PAGINATION_CURSOR = 'cursor';
-    public const PAGINATION_BEFORE = 'before';
-    public const PAGINATION_AFTER = 'after';
 
     private ?int $limit = null;
 
@@ -64,7 +59,7 @@ class QueryParser implements QueryParserInterface
 
         if ($limit !== null) {
 
-            if ((int)$limit < -1) {
+            if (!is_scalar($limit) || (int)$limit < -1) {
                 throw new InvalidRequestException('Unable to parse request: Invalid limit format');
             }
 
@@ -89,21 +84,35 @@ class QueryParser implements QueryParserInterface
         if (Arr::has($this->query, self::PAGINATION_PAGE)) {
 
             $this->pagination_method = self::PAGINATION_PAGE;
-            $this->page = (int)Arr::get($this->query, self::PAGINATION_PAGE, 1);
+            $page = Arr::get($this->query, self::PAGINATION_PAGE, 1);
 
-            if ($this->page < 1) {
+            if (!is_scalar($page) || (int)$page < 1) {
                 throw new InvalidRequestException('Unable to parse request: Invalid page format');
             }
 
+            $this->page = (int)$page;
+
         } else if (Arr::has($this->query, self::PAGINATION_BEFORE)) {
 
+            $before_cursor = Arr::get($this->query, self::PAGINATION_BEFORE);
+
+            if (!is_string($before_cursor)) {
+                throw new InvalidRequestException('Unable to parse request: Invalid ' . self::PAGINATION_BEFORE . ' format');
+            }
+
             $this->pagination_method = self::PAGINATION_BEFORE;
-            $this->before_cursor = Arr::get($this->query, self::PAGINATION_BEFORE);
+            $this->before_cursor = $before_cursor;
 
         } else if (Arr::has($this->query, self::PAGINATION_AFTER)) {
 
+            $after_cursor = Arr::get($this->query, self::PAGINATION_AFTER);
+
+            if (!is_string($after_cursor)) {
+                throw new InvalidRequestException('Unable to parse request: Invalid ' . self::PAGINATION_AFTER . ' format');
+            }
+
             $this->pagination_method = self::PAGINATION_AFTER;
-            $this->after_cursor = Arr::get($this->query, self::PAGINATION_AFTER);
+            $this->after_cursor = $after_cursor;
 
         }
 
@@ -121,7 +130,7 @@ class QueryParser implements QueryParserInterface
      * Explode commas if a string.
      *
      * @param mixed $value
-     * @return array
+     * @return array<mixed>
      */
     private function explodeCommas(mixed $value): array
     {
@@ -135,7 +144,7 @@ class QueryParser implements QueryParserInterface
      * Decode JSON if a string.
      *
      * @param mixed $value
-     * @return array
+     * @return array<mixed>
      */
     private function decodeJson(mixed $value): array
     {
@@ -173,7 +182,8 @@ class QueryParser implements QueryParserInterface
      */
     public function getSearch(): string
     {
-        return Arr::get($this->query, 'search', '');
+        $search = Arr::get($this->query, 'search', '');
+        return is_string($search) ? $search : '';
     }
 
     /**
@@ -245,7 +255,8 @@ class QueryParser implements QueryParserInterface
      */
     public function getPagination(): string
     {
-        return Arr::get($this->query, 'pagination', '');
+        $pagination = Arr::get($this->query, 'pagination', '');
+        return is_string($pagination) ? $pagination : '';
     }
 
 }

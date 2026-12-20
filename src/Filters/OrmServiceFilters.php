@@ -16,6 +16,7 @@ class OrmServiceFilters extends FilterSubscriber implements FilterSubscriberInte
 
     /**
      * @inheritDoc
+     * @return array<FilterSubscription>
      */
     public function getSubscriptions(): array
     {
@@ -42,36 +43,24 @@ class OrmServiceFilters extends FilterSubscriber implements FilterSubscriberInte
 
         preg_match_all('/\$TIME\((.*?)\)/', $filter, $now_fxs);
 
-        if (isset($now_fxs[1]) && is_array($now_fxs[1])) {
-
-            foreach ($now_fxs[1] as $now_fx) {
-                $filter = str_replace('$TIME(' . $now_fx . ')', strtotime($now_fx, $time), $filter);
-            }
-
+        foreach ($now_fxs[1] as $now_fx) {
+            $filter = str_replace('$TIME(' . $now_fx . ')', (string)strtotime($now_fx, $time), $filter);
         }
 
         // $DATETIME()
 
         preg_match_all('/\$DATETIME\((.*?)\)/', $filter, $now_fxs);
 
-        if (isset($now_fxs[1]) && is_array($now_fxs[1])) {
-
-            foreach ($now_fxs[1] as $now_fx) {
-                $filter = str_replace('$DATETIME(' . $now_fx . ')', date('Y-m-d H:i:s', strtotime($now_fx, $time)), $filter);
-            }
-
+        foreach ($now_fxs[1] as $now_fx) {
+            $filter = str_replace('$DATETIME(' . $now_fx . ')', date('Y-m-d H:i:s', (int)strtotime($now_fx, $time)), $filter);
         }
 
         // $DATE()
 
         preg_match_all('/\$DATE\((.*?)\)/', $filter, $now_fxs);
 
-        if (isset($now_fxs[1]) && is_array($now_fxs[1])) {
-
-            foreach ($now_fxs[1] as $now_fx) {
-                $filter = str_replace('$DATE(' . $now_fx . ')', date('Y-m-d', strtotime($now_fx, $time)), $filter);
-            }
-
+        foreach ($now_fxs[1] as $now_fx) {
+            $filter = str_replace('$DATE(' . $now_fx . ')', date('Y-m-d', (int)strtotime($now_fx, $time)), $filter);
         }
 
         // $TIME, $DATETIME, $DATE
@@ -81,7 +70,7 @@ class OrmServiceFilters extends FilterSubscriber implements FilterSubscriberInte
             '$DATETIME',
             '$DATE'
         ], [
-            $time,
+            (string)$time,
             date('Y-m-d H:i:s', $time),
             date('Y-m-d', $time)
         ], $filter);

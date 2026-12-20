@@ -1,4 +1,4 @@
-<?php
+<?php /** @noinspection PhpPluralMixedCanBeReplacedWithArrayInspection */
 
 namespace Bayfront\BonesService\Orm\Traits;
 
@@ -32,8 +32,8 @@ trait HasNullableJsonField
     /**
      * Define nullable JSON field array, removing keys with null values.
      *
-     * @param array $array
-     * @return array|null
+     * @param array<mixed> $array
+     * @return array<mixed>|null
      * @throws InvalidFieldException
      */
     protected function defineNullableJsonField(array $array): ?array
@@ -67,8 +67,8 @@ trait HasNullableJsonField
      * @param string $primary_key_field
      * @param mixed $primary_key
      * @param string $json_field
-     * @param array $array
-     * @return array|null
+     * @param array<mixed> $array
+     * @return array<mixed>|null
      * @throws InvalidFieldException
      */
     protected function updateNullableJsonField(OrmService $ormService, string $table_name, string $primary_key_field, mixed $primary_key, string $json_field, array $array): ?array
@@ -100,7 +100,7 @@ trait HasNullableJsonField
 
         }
 
-        if (empty($array)) {
+        if (empty($meta)) {
             return null;
         }
 

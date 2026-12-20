@@ -42,6 +42,7 @@ Methods include:
 - [getRequiredFields](#getrequiredfields)
 - [getAllowedFieldsWrite](#getallowedfieldswrite)
 - [getAllowedFieldsRead](#getallowedfieldsread)
+- [getRelatedFields](#getrelatedfields)
 - [getCount](#getcount)
 - [exists](#exists)
 - [create](#create)
@@ -55,14 +56,14 @@ Methods include:
 
 ## primary_key
 
-Primary key field. This field must be [readable](#allowed_fields_read).
+Primary key field. This field is always readable, and is added to [allowed_fields_read](#allowed_fields_read) if not defined.
 
 - Visibility: `protected`
 - Type: `string`
 
 ## cursor_field
 
-Unique, sequential field to use for cursor-based pagination. This field must be [readable](#allowed_fields_read).
+Unique, sequential field to use for cursor-based pagination. This field is always readable, and is added to [allowed_fields_read](#allowed_fields_read) if not defined.
 
 - Visibility: `protected`
 - Type: `string`
@@ -132,7 +133,7 @@ protected array $binary_fields = [
 ## unique_fields
 
 Unique fields whose values are checked on create/update.
-The database is queried once for each key.
+All keys are checked using a single query.
 
 Uniqueness of a single field as a string, or across multiple fields as an array.
 
@@ -162,7 +163,7 @@ Fields which can be read from the resource.
 
 ## search_fields
 
-Fields which are searched. These fields must be [readable](#allowed_fields_read).
+Fields which are searched. These fields are always readable, and are added to [allowed_fields_read](#allowed_fields_read) if not defined.
 For best performance, all searchable fields should be indexed.
 
 When empty, all readable fields will be used.
@@ -241,6 +242,9 @@ Filter query before reading resource(s).
 **Description:**
 
 Filter fields after a resource is read.
+
+When listing resources, related fields are filtered through the `onRead` method of the related model,
+before the resource they belong to.
 
 **Parameters:**
 
@@ -357,9 +361,11 @@ The name of the function is passed as a parameter.
 
 **Description:**
 
-Called after any actionable ResourceModel method is executed.
+Called after any actionable `ResourceModel` method is executed.
 Functions executed inside another are ignored.
 The name of the function is passed as a parameter.
+
+This method is not called if the method throws an exception.
 
 **Parameters:**
 
@@ -416,6 +422,20 @@ Get rules for any fields which can be written to the resource.
 **Description:**
 
 Get fields which can be read from the resource.
+
+**Parameters:**
+
+- (none)
+
+**Returns:**
+
+- (array)
+
+## getRelatedFields
+
+**Description:**
+
+Get related fields and the namespaced class of their related `ResourceModel`.
 
 **Parameters:**
 
@@ -492,6 +512,8 @@ Create new resource.
 
 List resources.
 
+If resources are listed, and results are not grouped, the `orm.resource.read` [event](../events.md) is executed.
+
 **Parameters:**
 
 - [QueryParserInterface](../utilities/queryparserinterface.md)
@@ -514,6 +536,9 @@ Get entire resource.
 
 A [FieldParserInterface](../utilities/fieldparserinterface.md) can be used to identify requested fields.
 
+If successful, the `orm.resource.read` [event](../events.md) is executed,
+unless read by another method of this model.
+
 **Parameters:**
 
 - `$primary_key_id` (mixed)
@@ -534,6 +559,9 @@ A [FieldParserInterface](../utilities/fieldparserinterface.md) can be used to id
 **Description:**
 
 Return `OrmResource` instance for a single resource.
+
+If successful, the `orm.resource.read` [event](../events.md) is executed,
+unless called by another method of this model.
 
 **Parameters:**
 

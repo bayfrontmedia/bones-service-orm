@@ -51,16 +51,14 @@ trait Prunable
             throw new UnexpectedException('Unable to prune resource: Invalid query operator');
         }
 
-        $start_time = microtime(true);
         $results = $query->get();
-        $this->ormService->db->setQueryTime($this->ormService->db->getCurrentConnectionName(), microtime(true) - $start_time);
 
         if (!empty($results)) {
             $results = Arr::pluck($results, $this->primary_key);
         }
 
         foreach ($results as $result) {
-            $this->delete($result);
+            $this->delete($this->primaryKeyFromBinary($result));
         }
 
     }
