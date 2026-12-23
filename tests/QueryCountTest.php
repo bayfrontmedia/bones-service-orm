@@ -116,6 +116,88 @@ class QueryCountTest extends OrmTestCase
 
     }
 
+    /**
+     * Related fields, filter and sort => expected number of joins used to count.
+     *
+     * @return array<string, array{array<string, mixed>, int, int}>
+     */
+    public static function joinProvider(): array
+    {
+
+        $filter = fn(string $field, string $value): string => (string)json_encode([[$field => ['eq' => $value]]]);
+
+        return [
+            'no related fields' => [['fields' => 'name'], 0, 6],
+            'selected' => [['fields' => 'name,tenant.name'], 0, 6],
+            'selected and filtered' => [['fields' => 'name,tenant.name', 'filter' => $filter('tenant.name', 'Acme')], 1, 5],
+            'filtered' => [['fields' => 'name', 'filter' => $filter('tenant.name', 'Acme')], 1, 5],
+            'filtered nested' => [['fields' => 'name,tenant.name', 'filter' => $filter('tenant.owner.name', 'User 1')], 2, 5],
+            'sorted' => [['fields' => 'name,tenant.name', 'sort' => '-tenant.name'], 1, 6],
+            // Resources with a soft-deleted related resource are not listed
+            'selected with soft deletes' => [['fields' => 'name,tenant.owner.name'], 2, 6],
+            'searched' => [['fields' => 'name,tenant.name', 'search' => 'user'], 0, 6]
+        ];
+
+    }
+
+    /**
+     * Joins only used by the selected fields are not used to count or aggregate.
+     *
+     * @dataProvider joinProvider
+     * @param array<string, mixed> $query
+     * @param int $joins
+     * @param int $total
+     * @return void
+     */
+    public function testCollectionJoins(array $query, int $joins, int $total): void
+    {
+
+        (new Tenants($this->ormService))->update(1, ['owner' => 1]);
+
+        $this->users->create(['name' => 'User 6', 'email' => 'user6@example.com']); // No tenant
+
+        $collection = $this->users->list(new QueryParser($query + [
+            'limit' => 2,
+            'pagination' => 'page',
+            'aggregate' => [
+                ['COUNT' => 'id']
+            ]
+        ]));
+
+        $this->assertCount(2, $collection->list());
+
+        $results = $collection->getPagination()['results'];
+        $this->assertIsArray($results);
+        $this->assertSame($total, $results['total']);
+        $this->assertSame($joins, substr_count(CountingStatement::$last_query, ' JOIN '));
+
+        $this->assertEquals(['id' => ['COUNT' => $total]], $collection->getAggregate());
+        $this->assertSame($joins, substr_count(CountingStatement::$last_query, ' JOIN '));
+
+        // The total equals the number of resources which can be listed
+
+        $this->assertCount($total, $this->users->list(new QueryParser($query))->list());
+
+    }
+
+    public function testCollectionTotalWithSoftDeletedRelated(): void
+    {
+
+        (new Tenants($this->ormService))->update(1, ['owner' => 1]);
+
+        $this->users->create(['name' => 'User 6', 'email' => 'user6@example.com']); // No tenant
+        $this->users->delete(1);
+
+        $collection = $this->users->list(new QueryParser(['fields' => 'name,tenant.owner.name', 'pagination' => 'page']));
+
+        $this->assertCount(1, $collection->list());
+
+        $results = $collection->getPagination()['results'];
+        $this->assertIsArray($results);
+        $this->assertSame(1, $results['total']);
+
+    }
+
     public function testTraits(): void
     {
 

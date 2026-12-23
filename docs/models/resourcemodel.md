@@ -229,6 +229,8 @@ Actions to perform after a resource is created.
 
 Filter query before reading resource(s).
 
+When listing resources, joins which are only used by the requested related fields are added after this method.
+
 **Parameters:**
 
 - `$query` [Query](https://github.com/bayfrontmedia/simple-pdo/blob/master/docs/query-builder.md)

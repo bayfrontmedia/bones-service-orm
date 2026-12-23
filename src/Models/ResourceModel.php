@@ -451,6 +451,7 @@ abstract class ResourceModel extends OrmModel
         }
 
         $this->soft_deleted_models[] = $table_ref;
+        $this->requireJoin($table_ref);
 
         $deleted_at_field = $model_soft_deletes['field'];
 
@@ -508,6 +509,35 @@ abstract class ResourceModel extends OrmModel
     private array $join_alias_models = [];
 
     /**
+     * Parent alias (or table) of each joined alias.
+     *
+     * @var array<string, string>
+     */
+    private array $join_parents = [];
+
+    /**
+     * Joined aliases used to filter or sort the query.
+     * All other joins are only used by the selected fields.
+     *
+     * @var array<string, bool>
+     */
+    private array $required_joins = [];
+
+    /**
+     * Mark a joined alias and its parents as being used to filter or sort the query.
+     *
+     * @param string $alias
+     * @return void
+     */
+    private function requireJoin(string $alias): void
+    {
+        while (isset($this->join_parents[$alias])) {
+            $this->required_joins[$alias] = true;
+            $alias = $this->join_parents[$alias];
+        }
+    }
+
+    /**
      * Get an existing alias for a related join, or create the join if needed.
      *
      * The join key includes the parent alias/table and the relationship field
@@ -543,6 +573,7 @@ abstract class ResourceModel extends OrmModel
 
         $this->joined_tables[$join_key] = $rel_alias;
         $this->join_alias_models[$rel_alias] = $rel_model;
+        $this->join_parents[$rel_alias] = $parent_alias;
 
         return $rel_alias;
 
@@ -638,6 +669,8 @@ abstract class ResourceModel extends OrmModel
         if ($resolved === null) {
             throw new InvalidRequestException('Unable to list resource: Invalid ' . $type . ' field (' . $field . ')');
         }
+
+        $this->requireJoin(explode('.', $resolved, 2)[0]);
 
         return $resolved;
 
@@ -916,6 +949,8 @@ abstract class ResourceModel extends OrmModel
         $this->list_joins = [];
         $this->joined_tables = [];
         $this->join_alias_models = [];
+        $this->join_parents = [];
+        $this->required_joins = [];
         $this->join_count = 0;
         $this->soft_deleted_models = [];
         $this->list_fields = [];
@@ -2238,11 +2273,20 @@ abstract class ResourceModel extends OrmModel
 
             $this->sortListFields($query, $parser->getSort());
 
-            $joins = $this->list_joins;
+            /*
+             * Joins only used by the selected fields are added after the query used by OrmCollection is cloned.
+             * They match the primary key of the related table, so they never change the number of results.
+             */
 
-            foreach ($joins as $table => $cols) {
+            $select_joins = [];
+
+            foreach ($this->list_joins as $table => $cols) {
                 foreach ($cols as $col1 => $col2) {
-                    $query->leftJoin($table, $col1, $col2);
+                    if (isset($this->required_joins[explode('.', $col2, 2)[0]])) {
+                        $query->leftJoin($table, $col1, $col2);
+                    } else {
+                        $select_joins[] = [$table, $col1, $col2];
+                    }
                 }
             }
 
@@ -2305,6 +2349,12 @@ abstract class ResourceModel extends OrmModel
             $this->paginateList($query, $parser, $limit);
 
             $query = $this->onReading($query);
+
+            $collection_query = clone $query; // Used to count and aggregate
+
+            foreach ($select_joins as [$table, $col1, $col2]) {
+                $query->leftJoin($table, $col1, $col2);
+            }
 
             $list_fields = $this->list_fields;
 
@@ -2391,7 +2441,7 @@ abstract class ResourceModel extends OrmModel
 
             $this->doComplete(__FUNCTION__);
 
-            return new OrmCollection($this, $query, $parser, $get, $this->cursor_field, $limit, $cursors);
+            return new OrmCollection($this, $collection_query, $parser, $get, $this->cursor_field, $limit, $cursors);
 
         } finally {
             $this->doReset(__FUNCTION__);

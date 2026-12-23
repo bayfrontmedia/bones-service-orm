@@ -11,6 +11,7 @@ class CountingStatement extends PDOStatement
 {
 
     public static int $executed = 0;
+    public static string $last_query = '';
 
     protected function __construct()
     {
@@ -23,6 +24,7 @@ class CountingStatement extends PDOStatement
     public function execute(?array $params = null): bool
     {
         self::$executed++;
+        self::$last_query = $this->queryString;
         return parent::execute($params);
     }
 

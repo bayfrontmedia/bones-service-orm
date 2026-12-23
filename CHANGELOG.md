@@ -14,6 +14,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [1.9.0] - Unreleased
+
+### Changed
+
+- Improved performance of page pagination and aggregates in `OrmCollection` by not joining related tables
+which are only used by the selected fields.
+- Joins only used by the selected fields are added to the `ResourceModel::list()` query after `onReading`.
+
 ## [1.8.0] - 2026.12.19
 
 ### Added
