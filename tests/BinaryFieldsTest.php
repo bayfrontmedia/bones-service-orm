@@ -86,6 +86,53 @@ class BinaryFieldsTest extends OrmTestCase
 
     }
 
+    /**
+     * @param array<mixed> $filter
+     * @return array<mixed>
+     */
+    private function listNames(array $filter): array
+    {
+        return array_column($this->items->list(new QueryParser([
+            'fields' => 'name',
+            'sort' => 'name',
+            'filter' => $filter
+        ]))->list(), 'name');
+    }
+
+    public function testFilterMultipleBinaryValues(): void
+    {
+
+        $a = '2c2c2c2c-2c2c-4c2c-ac2c-2c2c2c2c2c2c'; // Contains commas as binary
+        $this->items->create(['id' => $a, 'name' => 'A']);
+        $b = $this->items->create(['name' => 'B', 'parent' => $a])->getPrimaryKey();
+        $this->assertIsString($b);
+        $this->items->create(['name' => 'C']);
+
+        foreach ([[$a, $b], $a . ',' . $b] as $ids) {
+            $this->assertSame(['A', 'B'], $this->listNames([['id' => ['in' => $ids]]]));
+            $this->assertSame(['C'], $this->listNames([['id' => ['!in' => $ids]]]));
+            $this->assertSame(['A', 'B'], $this->listNames([['_or' => [['id' => ['in' => $ids]]]]]));
+            $this->assertSame(['B'], $this->listNames([['parent.id' => ['in' => $ids]]]));
+        }
+
+        $this->assertSame(['A'], $this->listNames([['id' => ['in' => $a]]]));
+        $this->assertSame(['A'], $this->listNames([['id' => ['in' => [$a, 'not-a-uuid']]]]));
+
+    }
+
+    public function testFilterNullBinaryValues(): void
+    {
+
+        $a = $this->items->create(['name' => 'A'])->getPrimaryKey();
+        $this->items->create(['name' => 'B', 'parent' => $a]);
+
+        foreach (['true', true] as $true) {
+            $this->assertSame(['A'], $this->listNames([['parent' => ['null' => $true]]]));
+            $this->assertSame(['B'], $this->listNames([['_and' => [['parent' => ['!null' => $true]]]]]));
+        }
+
+    }
+
     public function testSelfRelatedCursorField(): void
     {
 

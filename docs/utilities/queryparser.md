@@ -83,6 +83,10 @@ $results = $query->list();
 **Note:** Filters can be applied at any level of related fields, including deeply nested relationships 
 (e.g., `tenant.owner.name`) up to the [max_related_depth](../models/resourcemodel.md#max_related_depth). The necessary `JOIN` aliases are automatically created when filtering.
 
+Filter groups (`_and` and `_or`) must contain at least one condition, 
+and arrays used with the `in` and `!in` operators cannot contain arrays or `null`. 
+Otherwise, an `InvalidRequestException` is thrown when listing resources.
+
 To simplify sending queries via an HTTP request, 
 all single dimensional arrays (`fields`, `sort` and `group`) can be defined as a comma-separated string.
 Also, all multidimensional arrays (`filter` and `aggregate`) can be defined as a JSON-encoded string.
