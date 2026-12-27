@@ -20,6 +20,8 @@ use Bayfront\SimplePdo\Query;
 use Bayfront\StringHelpers\Str;
 use Bayfront\Validator\Validator;
 use Exception;
+use PDOException;
+use Stringable;
 
 abstract class ResourceModel extends OrmModel
 {
@@ -653,6 +655,8 @@ abstract class ResourceModel extends OrmModel
      * Strict mode also requires a valid column name,
      * so columns which are not a valid identifier (or table.column) are added as before.
      *
+     * Arrays used with the in and !in operators can only contain scalar or stringable values.
+     *
      * @param Query $query
      * @param string $condition (AND or OR)
      * @param string $column
@@ -663,6 +667,18 @@ abstract class ResourceModel extends OrmModel
      */
     private function whereValue(Query $query, string $condition, string $column, string $operator, mixed $value): void
     {
+
+        if (is_array($value) && in_array($operator, [$query::OPERATOR_IN, $query::OPERATOR_NOT_IN], true)) {
+
+            foreach ($value as $v) {
+
+                if (!is_scalar($v) && !$v instanceof Stringable) {
+                    throw new QueryException('Unable to build query: invalid array value for operator (' . $operator . ')');
+                }
+
+            }
+
+        }
 
         $strict = $query->isStrict();
 
@@ -677,6 +693,8 @@ abstract class ResourceModel extends OrmModel
             } else {
                 $query->where($column, $operator, $value);
             }
+
+            $this->condition_count++;
 
         } finally {
             $query->strict($strict);
@@ -703,6 +721,39 @@ abstract class ResourceModel extends OrmModel
         }
 
         return in_array($field, $this->binary_fields);
+
+    }
+
+    /**
+     * Convert UUID(s) used to filter a binary field to binary.
+     *
+     * Values of the in and !in operators are returned as an array,
+     * since a binary value may contain a comma.
+     *
+     * @param int|string $operator
+     * @param mixed $value
+     * @return mixed
+     */
+    private function filterValueToBinary(int|string $operator, mixed $value): mixed
+    {
+
+        if (in_array($operator, [Query::OPERATOR_NULL, Query::OPERATOR_NOT_NULL], true)) {
+            return $value; // Not a UUID ("true" or "false")
+        }
+
+        if (in_array($operator, [Query::OPERATOR_IN, Query::OPERATOR_NOT_IN], true)) {
+
+            if (is_string($value)) {
+                $value = explode(',', $value);
+            }
+
+            if (is_array($value)) {
+                return array_map(fn(mixed $v): mixed => is_string($v) ? $this->uuidToBinary($v) : $v, $value);
+            }
+
+        }
+
+        return is_string($value) ? $this->uuidToBinary($value) : $value;
 
     }
 
@@ -907,6 +958,14 @@ abstract class ResourceModel extends OrmModel
     private bool $condition_opened = false;
 
     /**
+     * Number of conditions added using whereValue.
+     * Used to identify filter groups which do not add any conditions.
+     *
+     * @var int
+     */
+    private int $condition_count = 0;
+
+    /**
      * Reset the state used to build the list() query.
      *
      * @return void
@@ -920,6 +979,34 @@ abstract class ResourceModel extends OrmModel
         $this->soft_deleted_models = [];
         $this->list_fields = [];
         $this->condition_opened = false;
+        $this->condition_count = 0;
+    }
+
+    /**
+     * Was the exception caused by a value which is not valid for the column it is compared to?
+     *
+     * All other database errors (e.g. connection, deadlock, unknown column) are not caused by the request.
+     *
+     * @param PDOException $e
+     * @return bool
+     */
+    private function isInvalidValueException(PDOException $e): bool
+    {
+
+        // SQLSTATE class 22 = data exception
+
+        if (str_starts_with((string)($e->errorInfo[0] ?? ''), '22')) {
+            return true;
+        }
+
+        // MySQL errors which use the general SQLSTATE (HY000)
+
+        return in_array($e->errorInfo[1] ?? null, [
+            1525, // Incorrect DATE, DATETIME or TIMESTAMP value
+            3854, // Cannot convert string between character sets
+            3988 // Conversion between collations is impossible
+        ], true);
+
     }
 
     /**
@@ -974,8 +1061,8 @@ abstract class ResourceModel extends OrmModel
 
                         // Convert UUID to binary for binary fields
 
-                        if ($this->isBinaryField($field) && is_string($value)) {
-                            $value = $this->uuidToBinary($value);
+                        if ($this->isBinaryField($field)) {
+                            $value = $this->filterValueToBinary($operator, $value);
                         }
 
                         try {
@@ -991,6 +1078,8 @@ abstract class ResourceModel extends OrmModel
                 } else {
 
                     // $field = condition, $val = array
+
+                    $condition_count = $this->condition_count;
 
                     if ($this->condition_opened === true) { // where/orWhere
 
@@ -1029,8 +1118,8 @@ abstract class ResourceModel extends OrmModel
 
                                     // Convert UUID to binary for binary fields
 
-                                    if ($this->isBinaryField($resolved_col) && is_string($v)) {
-                                        $v = $this->uuidToBinary($v);
+                                    if ($this->isBinaryField($resolved_col)) {
+                                        $v = $this->filterValueToBinary($operator, $v);
                                     }
 
                                     try {
@@ -1067,6 +1156,10 @@ abstract class ResourceModel extends OrmModel
 
                         $this->condition_opened = false;
 
+                    }
+
+                    if ($this->condition_count === $condition_count) { // Would create an invalid query
+                        throw new InvalidRequestException('Unable to list resource: Empty filter group (' . $field . ')');
                     }
 
                 }
@@ -2318,7 +2411,17 @@ abstract class ResourceModel extends OrmModel
              * Query
              */
 
-            $get = $query->get();
+            try {
+                $get = $query->get();
+            } catch (PDOException $e) {
+
+                if ($this->isInvalidValueException($e)) {
+                    throw new InvalidRequestException('Unable to list resource: Invalid filter, search or cursor value', 0, $e);
+                }
+
+                throw new UnexpectedException('Unable to list resource: Database error', 0, $e);
+
+            }
 
             /*
              * Cursors use the unmodified database values,

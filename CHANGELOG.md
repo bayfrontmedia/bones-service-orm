@@ -14,6 +14,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [1.9.0] - 2026.12.27
+
+### Changed
+
+- Database errors in `ResourceModel::list()` throw an `UnexpectedException` instead of a `PDOException`.
+The `PDOException` is available as the previous exception.
+
+### Fixed
+
+- Fixed bug where filter, search and cursor values which are invalid for the database column
+(e.g. an invalid date) threw a `PDOException` instead of an `InvalidRequestException` in `ResourceModel::list()`.
+- Fixed bug where empty filter groups created an invalid query instead of throwing an `InvalidRequestException`.
+- Fixed bug where `in` and `!in` filter arrays containing arrays or `null` did not throw an
+`InvalidRequestException`.
+- Fixed bug where `in` and `!in` filters with multiple values on binary fields were not converted to binary.
+- Fixed bug where `null` and `!null` filters on binary fields threw an `InvalidRequestException` when their value
+was a string.
+
 ## [1.8.0] - 2026.12.19
 
 ### Added

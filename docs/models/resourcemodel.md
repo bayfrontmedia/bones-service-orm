@@ -523,6 +523,11 @@ If resources are listed, and results are not grouped, the `orm.resource.read` [e
 
 - [OrmCollection](../ormcollection.md)
 
+An `InvalidRequestException` is thrown when the request is invalid, including when the database rejects a filter, 
+search or cursor value as invalid for its column (e.g. an invalid date).
+Any other database error throws an `UnexpectedException`. 
+In both cases, the `PDOException` is available using `getPrevious()`.
+
 **Throws:**
 
 - `Bayfront\BonesService\Orm\Exceptions\InvalidRequestException`
