@@ -335,6 +335,51 @@ abstract class ResourceModel extends OrmModel
 
     }
 
+    /**
+     * Is the list paginated using a cursor?
+     *
+     * This includes the first page, which requests cursors without a before or after value.
+     *
+     * @param QueryParserInterface $parser
+     * @return bool
+     */
+    private function isCursorPagination(QueryParserInterface $parser): bool
+    {
+        return in_array($parser->getPaginationMethod(), [$parser::PAGINATION_BEFORE, $parser::PAGINATION_AFTER], true)
+            || strtolower($parser->getPagination()) === $parser::PAGINATION_CURSOR;
+    }
+
+    /**
+     * Is the list sorted by the cursor field in descending order?
+     *
+     * A cursor only contains the value of the cursor field,
+     * so it can only identify a position in a list which is sorted by that field.
+     *
+     * @param array<mixed> $sort
+     * @return bool
+     * @throws InvalidRequestException
+     */
+    private function isCursorSortDescending(array $sort): bool
+    {
+
+        if (empty($sort)) {
+            return false;
+        }
+
+        $field = count($sort) === 1 ? reset($sort) : null;
+
+        if ($field === '-' . $this->cursor_field) {
+            return true;
+        }
+
+        if ($field === $this->cursor_field || $field === '+' . $this->cursor_field) {
+            return false;
+        }
+
+        throw new InvalidRequestException('Unable to list resource: Cursor pagination must be sorted only by the cursor field (' . $this->cursor_field . ')');
+
+    }
+
     /*
      * |--------------------------------------------------------------------------
      * | Start list-related methods
@@ -1362,47 +1407,68 @@ abstract class ResourceModel extends OrmModel
     }
 
     /**
-     * Add pagination to list query.
+     * Add page pagination to list query.
      *
      * @param Query $query
      * @param QueryParserInterface $parser
      * @param int|null $limit
      * @return void
-     * @throws InvalidRequestException
-     * @throws UnexpectedException
      */
     private function paginateList(Query $query, QueryParserInterface $parser, int|null $limit): void
     {
 
-        if ($parser->getPaginationMethod() == $parser::PAGINATION_PAGE) {
+        if ($parser->getPaginationMethod() == $parser::PAGINATION_PAGE && is_int($limit)) { // Limit must be supplied for offset
+            $query->offset($limit * ($parser->getPage() - 1));
+        }
 
-            if (is_int($limit)) { // Limit must be supplied for offset
+    }
 
-                $query->offset($limit * ($parser->getPage() - 1));
+    /**
+     * Add cursor pagination and sort/ORDER BY to list query.
+     *
+     * Cursors follow the sort order: "after" lists the resources which follow the cursor,
+     * and "before" lists the resources which precede it.
+     *
+     * The resources closest to a "before" cursor are at the end of the sorted list,
+     * so they are queried in reverse order. The results must then be reversed to restore the sort order.
+     *
+     * @param Query $query
+     * @param QueryParserInterface $parser
+     * @param int|null $limit
+     * @return bool (Results must be reversed)
+     * @throws InvalidRequestException
+     * @throws UnexpectedException
+     */
+    private function paginateListByCursor(Query $query, QueryParserInterface $parser, int|null $limit): bool
+    {
 
-            }
+        $descending = $this->isCursorSortDescending($parser->getSort());
+        $method = $parser->getPaginationMethod();
+        $reverse = $method === $parser::PAGINATION_BEFORE;
 
-        } else if ($parser->getPaginationMethod() == $parser::PAGINATION_BEFORE) {
+        if ($reverse) {
+            $descending = !$descending;
+        }
 
-            $value = $this->decodeCursor($parser->getBeforeCursor(), $parser::PAGINATION_BEFORE);
+        $query->orderBy([($descending ? '-' : '') . $this->cursor_field]);
+
+        if (in_array($method, [$parser::PAGINATION_BEFORE, $parser::PAGINATION_AFTER], true)) {
+
+            $value = $this->decodeCursor($reverse ? $parser->getBeforeCursor() : $parser->getAfterCursor(), $method);
 
             try {
-                $this->whereValue($query, $query::CONDITION_AND, $this->cursor_field, $query::OPERATOR_LESS_THAN, $value);
+                $this->whereValue($query, $query::CONDITION_AND, $this->cursor_field, $descending ? $query::OPERATOR_LESS_THAN : $query::OPERATOR_GREATER_THAN, $value);
             } catch (QueryException) { // Only thrown when an invalid operator is used
-                throw new UnexpectedException('Unable to list resource: Error applying ' . $parser::PAGINATION_BEFORE . ' cursor');
-            }
-
-        } else if ($parser->getPaginationMethod() == $parser::PAGINATION_AFTER) {
-
-            $value = $this->decodeCursor($parser->getAfterCursor(), $parser::PAGINATION_AFTER);
-
-            try {
-                $this->whereValue($query, $query::CONDITION_AND, $this->cursor_field, $query::OPERATOR_GREATER_THAN, $value);
-            } catch (QueryException) { // Only thrown when an invalid operator is used
-                throw new UnexpectedException('Unable to list resource: Error applying ' . $parser::PAGINATION_AFTER . ' cursor');
+                throw new UnexpectedException('Unable to list resource: Error applying ' . $method . ' cursor');
             }
 
         }
+
+        if (is_int($limit)) {
+            $query->limit($limit + 1); // One more than the limit, to know if more results exist
+        }
+
+        return $reverse;
 
     }
 
@@ -2329,7 +2395,11 @@ abstract class ResourceModel extends OrmModel
              * Sort
              */
 
-            $this->sortListFields($query, $parser->getSort());
+            $is_cursor = $this->isCursorPagination($parser);
+
+            if (!$is_cursor) { // Cursor pagination defines its own sort
+                $this->sortListFields($query, $parser->getSort());
+            }
 
             $joins = $this->list_joins;
 
@@ -2397,6 +2467,8 @@ abstract class ResourceModel extends OrmModel
 
             $this->paginateList($query, $parser, $limit);
 
+            $reverse = $is_cursor && $this->paginateListByCursor($query, $parser, $limit);
+
             $query = $this->onReading($query);
 
             $list_fields = $this->list_fields;
@@ -2421,6 +2493,22 @@ abstract class ResourceModel extends OrmModel
 
                 throw new UnexpectedException('Unable to list resource: Database error', 0, $e);
 
+            }
+
+            /*
+             * Cursor pagination queries one more than the limit, and "before" cursors query in reverse order.
+             * The extra resource is always the furthest from the cursor, so it is removed before reversing.
+             */
+
+            $has_more = false;
+
+            if ($is_cursor && is_int($limit) && count($get) > $limit) {
+                $has_more = true;
+                $get = array_slice($get, 0, $limit);
+            }
+
+            if ($reverse) {
+                $get = array_reverse($get);
             }
 
             /*
@@ -2494,7 +2582,7 @@ abstract class ResourceModel extends OrmModel
 
             $this->doComplete(__FUNCTION__);
 
-            return new OrmCollection($this, $query, $parser, $get, $this->cursor_field, $limit, $cursors);
+            return new OrmCollection($this, $query, $parser, $get, $this->cursor_field, $limit, $cursors, $has_more);
 
         } finally {
             $this->doReset(__FUNCTION__);
