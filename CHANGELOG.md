@@ -14,6 +14,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Fixed` for any bug fixes.
 - `Security` in case of vulnerabilities
 
+## [1.10.0] - 2026.12.29
+
+### Added
+
+- Added `has_more` to the `results` array returned by `OrmCollection::getPagination()` for cursor pagination.
+- Added optional `$has_more` parameter to the `OrmCollection` constructor.
+
+### Changed
+
+- **Breaking:** `before` and `after` cursors follow the sort order in `ResourceModel::list()`.
+When sorting descending, `after` lists the next page and `before` lists the previous page. 
+Previously, `after` always listed greater values and `before` always listed lesser values.
+- **Breaking:** `before` lists the resources closest to the cursor, instead of the first resources in the list.
+- **Breaking:** Cursor pagination throws an `InvalidRequestException` when sorting by anything other than the 
+cursor field.
+- Cursor pagination is sorted by the cursor field by default, instead of the primary key.
+
 ## [1.9.0] - 2026.12.27
 
 ### Changed

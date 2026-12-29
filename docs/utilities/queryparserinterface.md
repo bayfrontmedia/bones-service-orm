@@ -326,7 +326,9 @@ Get page.
 
 **Description:**
 
-Get before cursor.
+Get before cursor, used to list the resources which precede it in the sort order.
+
+See [cursor pagination](../models/resourcemodel.md#cursor-pagination).
 
 **Parameters:**
 
@@ -340,7 +342,9 @@ Get before cursor.
 
 **Description:**
 
-getAfterCursor
+Get after cursor, used to list the resources which follow it in the sort order.
+
+See [cursor pagination](../models/resourcemodel.md#cursor-pagination).
 
 **Parameters:**
 

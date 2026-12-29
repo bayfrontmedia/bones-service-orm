@@ -528,6 +528,20 @@ search or cursor value as invalid for its column (e.g. an invalid date).
 Any other database error throws an `UnexpectedException`. 
 In both cases, the `PDOException` is available using `getPrevious()`.
 
+### Cursor pagination
+
+Cursor pagination is used when the pagination type is `cursor`, or when a `before` or `after` cursor is defined.
+
+Cursors follow the sort order, whether ascending or descending:
+
+- For the next page, use the `last` cursor as `after`
+- For the previous page, use the `first` cursor as `before`
+
+Results are always returned in the requested sort order.
+
+Resources can only be sorted by the [cursor_field](#cursor_field) (ascending or descending), 
+which is also the default sort. Any other sort throws an `InvalidRequestException`.
+
 **Throws:**
 
 - `Bayfront\BonesService\Orm\Exceptions\InvalidRequestException`

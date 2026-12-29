@@ -140,6 +140,7 @@ When pagination type is `cursor`, the following array will be returned:
 [
     'results' => [
         'current' => 10, // Number of results returned with current collection (int)
+        'has_more' => true, // Do more results exist in the requested direction? (bool)
     ],
     'cursor' => [
         'first' => 'ENCODED_STRING', // Cursor of first returned resource
@@ -147,6 +148,11 @@ When pagination type is `cursor`, the following array will be returned:
     ]
 ]
 ```
+
+When listing resources `before` a cursor, `has_more` is whether more results exist before the returned results.
+Otherwise, it is whether more results exist after them.
+
+See [cursor pagination](models/resourcemodel.md#cursor-pagination).
 
 **Parameters:**
 

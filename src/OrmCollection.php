@@ -22,6 +22,7 @@ class OrmCollection
     private ?int $limit;
     /** @var array<string, mixed> */
     private array $cursors;
+    private bool $has_more;
 
     /**
      * @param ResourceModel $resourceModel
@@ -31,14 +32,16 @@ class OrmCollection
      * @param string $cursor_field
      * @param int|null $limit
      * @param array<string, mixed> $cursors (Unmodified cursor field values as first/last keys. Defaults to the values in the collection)
+     * @param bool $has_more (Whether more results exist in the direction of the cursor pagination)
      */
-    public function __construct(ResourceModel $resourceModel, Query $query, QueryParserInterface $parser, array $collection, string $cursor_field, int|null $limit, array $cursors = [])
+    public function __construct(ResourceModel $resourceModel, Query $query, QueryParserInterface $parser, array $collection, string $cursor_field, int|null $limit, array $cursors = [], bool $has_more = false)
     {
         $this->resourceModel = $resourceModel;
         $this->query = $query;
         $this->parser = $parser;
         $this->collection = $collection;
         $this->limit = $limit;
+        $this->has_more = $has_more;
 
         if (empty($cursors) && !empty($collection)) {
             $cursors = [
@@ -243,6 +246,7 @@ class OrmCollection
                 $return = [
                     'results' => [
                         'current' => $results_current,
+                        'has_more' => $this->has_more
                     ],
                     'cursor' => [
                         'first' => null,
